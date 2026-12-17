@@ -6,12 +6,14 @@
  * Download prebuilt @ifc-lite/wasm from npm when Rust/wasm-pack is unavailable.
  * Useful for Windows dev setups without WSL or a Rust toolchain.
  *
- * Usage: node scripts/fetch-prebuilt-wasm.mjs [--force]
+ * Usage: node scripts/fetch-prebuilt-wasm.mjs [--force] [--version <exact-semver>]
  *
  * The runtime (JS glue, its static private helpers and WASM) is checked against the
  * COMMITTED ifc-lite.d.ts both when it is fetched and when one is already
  * installed. `--force` re-fetches even if a runtime is installed; the existing
  * runtime is replaced only if the fetched one passes the check.
+ * `--version` explicitly fetches that published release, even if a runtime is
+ * installed. It keeps all compatibility checks and never changes committed types.
  */
 
 import { execSync } from 'node:child_process';
@@ -24,18 +26,24 @@ import { assertWasmRuntimeDestinations, wasmRuntimeAssets } from './lib/wasm-run
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
+const options = parseOptions(process.argv.slice(2));
 
 const wasmPkgJson = JSON.parse(
   readFileSync(join(rootDir, 'packages/wasm/package.json'), 'utf8'),
 );
-const version = wasmPkgJson.version;
+const version = options.version ?? wasmPkgJson.version;
+// Only exact SemVer characters may reach the npm shell command below.
+const exactVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+if (typeof version !== 'string' || !exactVersion.test(version)) {
+  usageError('Expected an exact semantic version, for example --version 17.0.0.');
+}
 const tarball = `@ifc-lite/wasm@${version}`;
 
 const wasmOut = join(rootDir, 'packages/wasm/pkg');
 const wasmFile = join(wasmOut, 'ifc-lite_bg.wasm');
 const installedJs = join(wasmOut, 'ifc-lite.js');
 
-const force = process.argv.includes('--force');
+const force = options.force || options.version !== undefined;
 const committedDts = join(wasmOut, 'ifc-lite.d.ts');
 // Independent payloads (diff, rhino, geoparquet) beside the engine, each declared by its
 // package export and installed only when this checkout's package declares it.
@@ -259,6 +267,23 @@ rmSync(join(rootDir, tgzName), { force: true });
 warnExtra(fetchedParity.extra);
 
 console.log(`Installed prebuilt WASM runtime to ${wasmOut}`);
+
+function usageError(message) {
+  console.error(`${message}\nUsage: node scripts/fetch-prebuilt-wasm.mjs [--force] [--version <exact-semver>]`);
+  process.exit(1);
+}
+
+function parseOptions(args) {
+  const parsed = { force: false, version: undefined };
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--force' && !parsed.force) parsed.force = true;
+    else if (args[i] === '--version' && parsed.version === undefined) {
+      if (!args[i + 1] || args[i + 1].startsWith('--')) usageError('--version needs an exact semantic version.');
+      parsed.version = args[++i];
+    } else usageError(`Unknown or repeated argument: ${args[i]}`);
+  }
+  return parsed;
+}
 
 function checkoutCommit() {
   try {

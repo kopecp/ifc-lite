@@ -46,6 +46,7 @@
   ],
   "globalPassThroughEnv": [
     "NODE_OPTIONS",
+    "npm_config_script_shell",
     "RUSTUP_HOME",
     "CARGO_HOME",
     "RUSTUP_TOOLCHAIN",

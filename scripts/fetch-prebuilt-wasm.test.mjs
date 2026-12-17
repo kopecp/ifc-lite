@@ -68,7 +68,10 @@ test('#12992 a normal prebuilt fetch repairs missing extras glue', async (t) => 
   }
 
   let downloads = 0;
+  let requests = 0;
+  let publishedVersion = version;
   registry = createServer((request, response) => {
+    requests++;
     if (request.url === '/fixture.tgz') {
       downloads++;
       response.end(archive);
@@ -78,8 +81,8 @@ test('#12992 a normal prebuilt fetch repairs missing extras glue', async (t) => 
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({
       name: packageName,
-      'dist-tags': { latest: version },
-      versions: { [version]: { ...manifest, dist: { tarball: origin + '/fixture.tgz' } } },
+      'dist-tags': { latest: publishedVersion },
+      versions: { [publishedVersion]: { ...manifest, version: publishedVersion, dist: { tarball: origin + '/fixture.tgz' } } },
     }));
   });
   const listening = once(registry, 'listening');
@@ -116,6 +119,68 @@ test('#12992 a normal prebuilt fetch repairs missing extras glue', async (t) => 
     env: { ...options.env, npm_config_offline: 'true', npm_config_cache: join(root, 'empty-npm-cache') },
   });
   assert.equal(downloads, previousDownloads, 'complete runtime must avoid downloading again');
+
+  // Local setup may need an explicitly selected published version while the
+  // checkout's version is unpublished. Never infer a fallback from npm's latest.
+  await t.test('an explicit version fetches a compatible runtime without changing committed types', async () => {
+    const overrideVersion = '0.0.0-override.1';
+    const overrideJs = coreJs + 'export const selectedRelease = true;\n';
+    const trackedTypes = [core, extras].map((stem) => readFileSync(join(root, 'packages/wasm', stem + '.d.ts')));
+    publishedVersion = overrideVersion;
+    write('package/package.json', JSON.stringify({ ...manifest, version: overrideVersion }));
+    write('package/' + core + '.js', overrideJs);
+    write('package/' + core + '.d.ts', 'export const publishedTypesMustNotReplaceCheckout: boolean;\n');
+    execFileSync('tar', ['-czf', 'fixture.tgz', 'package'], { cwd: root });
+    archive = readFileSync(join(root, 'fixture.tgz'));
+    const freshCache = (name) => ({
+      ...options,
+      env: { ...options.env, npm_config_cache: join(root, name + '-npm-cache') },
+    });
+    await assert.rejects(run(process.execPath, [...args, '--force'], freshCache('no-fallback')), {
+      stderr: /No matching version found/,
+    });
+    const result = await run(process.execPath, [...args, '--version', overrideVersion], freshCache('override'));
+    assert.match(result.stdout, /Fetching @ifc-lite\/wasm@0\.0\.0-override\.1 from npm/);
+    assert.equal(readFileSync(join(root, 'packages/wasm', core + '.js'), 'utf8'), overrideJs);
+    for (const [i, stem] of [core, extras].entries()) {
+      assert.deepEqual(readFileSync(join(root, 'packages/wasm', stem + '.d.ts')), trackedTypes[i]);
+    }
+
+    for (const [stem, diagnostic] of [[core, /is behind this checkout[\s\S]*initExtras/], [extras, /missing exports: example/]]) {
+      write('package/' + core + '.js', overrideJs);
+      write('package/' + extras + '.js', extrasJs);
+      write('package/' + stem + '.js', 'export const incompatibleRelease = true;\n');
+      execFileSync('tar', ['-czf', 'fixture.tgz', 'package'], { cwd: root });
+      archive = readFileSync(join(root, 'fixture.tgz'));
+      await assert.rejects(run(process.execPath, [...args, '--version', overrideVersion], freshCache('incompatible-' + stem.split('/')[0])), {
+        stderr: diagnostic,
+      });
+      assert.equal(readFileSync(join(root, 'packages/wasm', core + '.js'), 'utf8'), overrideJs);
+      assert.equal(readFileSync(join(root, 'packages/wasm', extras + '.js'), 'utf8'), extrasJs);
+      for (const [i, declared] of [core, extras].entries()) {
+        assert.deepEqual(readFileSync(join(root, 'packages/wasm', declared + '.d.ts')), trackedTypes[i]);
+      }
+    }
+    publishedVersion = version;
+    write('package/package.json', JSON.stringify(manifest));
+    write('package/' + extras + '.js', extrasJs);
+    write('packages/wasm/' + core + '.js', coreJs);
+  });
+
+  await t.test('invalid or unknown arguments fail before network access or runtime replacement', async () => {
+    const requestsBefore = requests;
+    for (const invalid of [
+      ['--version'], ['--version', '--force'], ['--version', 'latest'],
+      ['--version', '^1.2.3'], ['--version', '01.2.3'], ['--version', '1.2.3-01'],
+      ['--version', '1.2.3;echo injected'], ['--version', '1.2.3$(echo injected)'],
+      ['--version', '1.2.3', '--version', '1.2.4'], ['--force', '--force'],
+      ['--unknown'], ['1.2.3'],
+    ]) {
+      await assert.rejects(run(process.execPath, [...args, ...invalid], options), { stderr: /Usage:/ });
+    }
+    assert.equal(requests, requestsBefore);
+    assert.equal(readFileSync(join(root, 'packages/wasm', core + '.js'), 'utf8'), coreJs);
+  });
 
   // A forced refresh must validate the tarball before replacing a working pair.
   for (const binary of [extras + '_bg.wasm', 'pkg-core/ifc-lite_bg.wasm']) {

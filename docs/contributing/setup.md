@@ -71,8 +71,10 @@ Guide to setting up a development environment for IFClite.
 If you do not want a Rust toolchain at all, `pnpm build:wasm:fetch` downloads
 the prebuilt `@ifc-lite/wasm` runtime from npm instead of compiling it.
 
-The published runtime is the last release, so it can be older than your
-checkout. The fetch compares it with the committed type declarations
+By default, the fetch requests the version in `packages/wasm/package.json`;
+it does not automatically fall back to another release if that version is
+unpublished. A published runtime can be older than your checkout. The fetch
+compares it with the committed type declarations
 (`packages/wasm/pkg/ifc-lite.d.ts`) and, if those declare a top-level export
 the runtime does not provide, lists the missing names, installs nothing and
 exits 1. In that case a source build (`pnpm build:wasm`) is the only way to
@@ -80,6 +82,20 @@ get a matching runtime until the next release. A runtime that is already
 installed gets the same check and is never deleted; `pnpm build:wasm:fetch
 --force` re-fetches over it, replacing it only if the published one passes.
 The committed `ifc-lite.d.ts` is never overwritten.
+
+To explicitly select an available release, pass an exact semantic version:
+
+```bash
+node scripts/fetch-prebuilt-wasm.mjs --version 17.0.0
+```
+
+`--version` always fetches the selected release, even when a runtime is already
+installed. Tags, ranges and unknown arguments are rejected. The same runtime
+asset and export checks apply to the core and declared payloads; a rejected
+download leaves the installed runtime and committed types untouched. Passing
+these checks establishes export availability and asset completeness, not
+equivalence to this checkout's Rust implementation. Build from source when
+you need the checkout's exact geometry behaviour or are changing Rust.
 
 ## Clone and Build
 
