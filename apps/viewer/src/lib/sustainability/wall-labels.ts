@@ -7,6 +7,7 @@ import { findPdfDocument, retainPdfDocument, releasePdfDocument } from '@/lib/ap
 import { pdfLandmarkFraction } from '@/lib/appearance/pdf/calibration';
 import type { PdfTextSpan } from '@/lib/appearance/pdf/text-types';
 import { annotationFrame } from '@/lib/appearance/create-annotation';
+import type { PlanText } from './plan-text';
 import type { DetectedWall } from './detect-walls';
 
 export interface WallLabelEvidence { wallIndex: number; text: string; thicknessMetres: number }
@@ -45,16 +46,39 @@ function distance(point: World, a: World, b: World): number {
   return Math.hypot(...point.map((value, i) => value - a[i] - t * v[i]));
 }
 
-/** Optional evidence from embedded PDF text, never an instruction to resize a
- * wall. Baseline positions and advances come from PDF.js, then the saved raster
- * recipe handles CropBox, UserUnit, page rotation and crop exactly once. */
-export async function wallLabelEvidence(reference: RegisteredAppearanceReference, walls: readonly DetectedWall[],
-  { signal, maxDistanceMetres = 0.5 }: { signal?: AbortSignal; maxDistanceMetres?: number } = {},
-): Promise<readonly WallLabelEvidence[]> {
-  signal?.throwIfAborted();
+const inside = (point: Point) => point.every(value => Number.isFinite(value) && value >= 0 && value <= 1);
+
+/** Bare dimensions are visible but never choose a wall or change its size. */
+export function associatePlanText(reference: RegisteredAppearanceReference, walls: readonly DetectedWall[],
+  labels: readonly PlanText[], maxDistanceMetres = 0.5): PlanText[] {
   if (!Number.isFinite(maxDistanceMetres) || maxDistanceMetres <= 0 || maxDistanceMetres > 10) throw new Error('Label search distance must be between 0 and 10 metres.');
   if (walls.length > MAX_WALLS) throw new Error(`Label evidence supports at most ${MAX_WALLS} walls.`);
-  if (!reference.pdf || !walls.length) return [];
+  annotationFrame(reference); // validates the saved non-degenerate affine quad
+  const [origin, right, , bottom] = reference.cornersIfcWorld;
+  const world = (point: Point): World => [0, 1, 2].map(axis => origin[axis]
+    + point[0] * (right[axis] - origin[axis]) + point[1] * (bottom[axis] - origin[axis])) as [number, number, number];
+  const axes = walls.map(wall => {
+    if (!inside(wall.a) || !inside(wall.b)) throw new Error('Wall label matching needs normalized drawing coordinates.');
+    return [world(wall.a), world(wall.b)] as const;
+  });
+  let count = 0;
+  return labels.map(({ text, start, end, source, height }) => {
+    const row = { text, start, end, source, height };
+    const thicknessMetres = thickness(text);
+    if (thicknessMetres === undefined) return row;
+    if (++count > MAX_LABELS) throw new Error('This page has too many thickness labels to review safely.');
+    const point = world([(start[0] + end[0]) / 2, (start[1] + end[1]) / 2]);
+    const nearest = axes.map(([a, b], wallIndex) => ({ wallIndex, distance: distance(point, a, b) }))
+      .sort((a, b) => a.distance - b.distance);
+    const ambiguous = !nearest[0] || nearest[0].distance > maxDistanceMetres
+      || (nearest[1] && nearest[1].distance - nearest[0].distance < 0.02);
+    return { ...row, thicknessMetres, wallIndex: ambiguous ? undefined : nearest[0].wallIndex };
+  });
+}
+
+export async function embeddedPlanText(reference: RegisteredAppearanceReference, signal?: AbortSignal): Promise<PlanText[]> {
+  signal?.throwIfAborted();
+  if (!reference.pdf) return [];
   const pdf = reference.pdf, found = findPdfDocument(pdf.documentSha256);
   if (!found) throw new Error('Reopen the original PDF to read its embedded labels.');
   const check = () => {
@@ -63,15 +87,6 @@ export async function wallLabelEvidence(reference: RegisteredAppearanceReference
       || findPdfDocument(pdf.documentSha256)?.document !== found.document) throw new Error('The drawing or original PDF changed. Read the labels again.');
   };
   check();
-  annotationFrame(reference); // validates the saved non-degenerate affine quad
-  const [origin, right, , bottom] = reference.cornersIfcWorld;
-  const world = (point: Point): World => [0, 1, 2].map(axis => origin[axis]
-    + point[0] * (right[axis] - origin[axis]) + point[1] * (bottom[axis] - origin[axis])) as [number, number, number];
-  const inside = (point: Point) => point.every(value => Number.isFinite(value) && value >= 0 && value <= 1);
-  const axes = walls.map(wall => {
-    if (!inside(wall.a) || !inside(wall.b)) throw new Error('Wall label matching needs normalized drawing coordinates.');
-    return [world(wall.a), world(wall.b)] as const;
-  });
   const owner = `wall-labels:${crypto.randomUUID()}`;
   if (!retainPdfDocument(pdf.documentSha256, owner)) throw new Error('The original PDF is no longer available.');
   try {
@@ -80,27 +95,19 @@ export async function wallLabelEvidence(reference: RegisteredAppearanceReference
     const expected = pdf.recipe.page, actual = textPage.page;
     if (actual.pageNumber !== expected.pageNumber || actual.userUnit !== expected.userUnit || actual.intrinsicRotation !== expected.intrinsicRotation
       || actual.viewBox.some((value, i) => value !== expected.viewBox[i])) throw new Error('The original PDF page no longer matches the registered drawing.');
-    const evidence: WallLabelEvidence[] = [], seen = new Set<string>();
-    let group: PdfTextSpan | undefined, groupSize = 0, labelCount = 0;
+    const labels: PlanText[] = [], seen = new Set<string>();
+    let group: PdfTextSpan | undefined, groupSize = 0;
+    const [a, b] = pdf.recipe.pixelToPdf;
     const consider = (span: PdfTextSpan) => {
-      if (span.text.length > 160) return;
-      const thicknessMetres = thickness(span.text);
-      if (thicknessMetres === undefined) return;
+      if (!span.text.trim()) return;
       const start = pdfLandmarkFraction(pdf.recipe, span.start), end = pdfLandmarkFraction(pdf.recipe, span.end);
       if (!inside(start) || !inside(end)) return; // do not associate cropped-off labels
       const middle: Point = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
       const key = `${span.text}:${middle[0]}:${middle[1]}`;
       if (seen.has(key)) return;
       seen.add(key);
-      if (++labelCount > MAX_LABELS) throw new Error('This PDF page has too many thickness labels to review safely.');
-      const point = world(middle);
-      const nearest = axes.map(([a, b], wallIndex) => ({ wallIndex, distance: distance(point, a, b) }))
-        .sort((a, b) => a.distance - b.distance || a.wallIndex - b.wallIndex);
-      if (!nearest[0] || nearest[0].distance > maxDistanceMetres) return;
-      // An equally nearby wall is ambiguous. Present no association rather than
-      // choosing a candidate by its list order.
-      if (nearest[1] && nearest[1].distance - nearest[0].distance < 0.02) return;
-      evidence.push({ wallIndex: nearest[0].wallIndex, text: span.text.trim(), thicknessMetres });
+      if (labels.length >= 5000) throw new Error('More than 5000 labels on the page. Crop the drawing before reading text.');
+      labels.push({ text: span.text.trim(), start, end, height: span.height / Math.hypot(a, b) / pdf.recipe.pixelHeight, source: 'pdf' });
     };
     for (const span of textPage.spans) {
       signal?.throwIfAborted();
@@ -108,9 +115,17 @@ export async function wallLabelEvidence(reference: RegisteredAppearanceReference
       const combined = group && groupSize < 8 ? join(group, span) : undefined;
       group = combined ?? span;
       groupSize = combined ? groupSize + 1 : 1;
-      if (combined) consider(combined);
+      if (combined && thickness(combined.text) !== undefined) consider(combined);
     }
     check();
-    return evidence;
+    return labels;
   } finally { releasePdfDocument(pdf.documentSha256, owner); }
+}
+
+export async function wallLabelEvidence(reference: RegisteredAppearanceReference, walls: readonly DetectedWall[],
+  { signal, maxDistanceMetres }: { signal?: AbortSignal; maxDistanceMetres?: number } = {},
+): Promise<readonly WallLabelEvidence[]> {
+  const labels = await embeddedPlanText(reference, signal);
+  return associatePlanText(reference, walls, labels, maxDistanceMetres).flatMap(({ text, wallIndex, thicknessMetres }) =>
+    wallIndex === undefined || thicknessMetres === undefined ? [] : [{ text, wallIndex, thicknessMetres }]);
 }

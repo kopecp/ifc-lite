@@ -73,6 +73,25 @@ for (const unit of ['metre', 'millimetre'] as const) test(`accepted normalized r
   assert.equal(useViewerStore.getState().appearanceReferences.get('drawing'), target.reference);
 });
 
+test('a layered proposal writes an IFC layer set, usage and materials in the wall undo batch', async () => {
+  const { resolveWallTarget, commitWalls } = await import('./commit-walls');
+  const target = resolveWallTarget('drawing');
+  const layers = [{ name: 'Brick', thickness: 0.15, conductivity: 0.69 }, { name: 'Wool', thickness: 0.05 }];
+  assert.equal(commitWalls(target, [{ ...proposals[1], layers }], 3).ok, false, 'wrong layer sum');
+  const result = commitWalls(target, [{ ...proposals[0], layers }], 3);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  const s = useViewerStore.getState(), view = s.mutationViews.get(MODEL_ID)!;
+  const types = () => view.getNewEntities().map(e => e.type.toUpperCase());
+  assert.equal(types().filter(type => type === 'IFCMATERIALLAYER').length, 2);
+  assert.ok(types().includes('IFCMATERIALLAYERSETUSAGE'));
+  assert.ok(types().includes('IFCRELASSOCIATESMATERIAL'));
+  s.undo(MODEL_ID);
+  assert.equal(view.getNewEntity(result.expressIds[0]), null);
+  assert.ok(!types().includes('IFCRELASSOCIATESMATERIAL'));
+  s.redo(MODEL_ID);
+  assert.ok(types().includes('IFCMATERIALLAYERSETUSAGE'));
+});
+
 test('wall acceptance rejects duplicates and invalid normalized input without partial writes', async () => {
   const { resolveWallTarget, commitWalls, MAX_DETECTED_WALLS } = await import('./commit-walls');
   const target = resolveWallTarget('drawing');

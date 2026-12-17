@@ -4,7 +4,8 @@
 import type { DetectedWall } from './detect-walls';
 
 export interface SheetSize { widthMetres: number; heightMetres: number }
-export interface Proposal extends DetectedWall { include: boolean }
+export interface WallLayer { name: string; thickness: number; conductivity?: number }
+export interface Proposal extends DetectedWall { include: boolean; id?: string; layers?: readonly WallLayer[] }
 export type Point = readonly [number, number];
 export type Handle = 'a' | 'b' | 'axis';
 
@@ -47,7 +48,8 @@ export function adjustWall(wall: Proposal, handle: Handle, delta: Point, size: S
   const p = wall[handle];
   const next: Point = a[1] === b[1]
     ? [snap((p[0] + delta[0]) * w, w) / w, p[1]]
-    : [p[0], snap((p[1] + delta[1]) * h, h) / h];
+    : a[0] === b[0] ? [p[0], snap((p[1] + delta[1]) * h, h) / h]
+      : [snap((p[0] + delta[0]) * w, w) / w, snap((p[1] + delta[1]) * h, h) / h];
   const edited = { ...wall, [handle]: next };
   return wallLength(edited, size) >= 0.05 ? edited : wall;
 }

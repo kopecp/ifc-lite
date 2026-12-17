@@ -15,6 +15,9 @@ import { runTransaction } from '@/lib/commands/modeling/transaction';
 import type { ModelingCommand, Vec3, Workplane } from '@/lib/commands/modeling/types';
 import { storeyWallAxes } from '@/lib/snap/sources/semantic-walls';
 import type { DetectedWall } from './detect-walls';
+import type { WallLayer } from './review-geometry';
+import { writeMaterialLayersInDraft } from '@/lib/authoring/material-layers';
+import { PropertyValueType } from '@ifc-lite/data';
 
 export const MAX_DETECTED_WALLS = 200;
 export interface WallTarget {
@@ -109,15 +112,17 @@ const segmentKey = (a: Point, b: Point) => [a.map(value => value.toFixed(4)).joi
 function junctions(walls: readonly DetectedWall[]): [number, number][] {
   const pairs: [number, number][] = [];
   const epsilon = 1e-10;
-  const horizontal = (wall: DetectedWall) => Math.abs(wall.a[1] - wall.b[1]) < epsilon;
+  const delta = ({ a, b }: DetectedWall) => [b[0] - a[0], b[1] - a[1]];
   const seen = new Set<string>();
   for (const [i, wall] of walls.entries()) {
-    const across = horizontal(wall) ? 0 : 1;
+    const [dx, dy] = delta(wall);
     for (const p of [wall.a, wall.b]) {
-      const j = walls.findIndex(other => horizontal(other) !== horizontal(wall)
-        && Math.abs(other.a[across] - p[across]) < epsilon
-        && p[1 - across] >= Math.min(other.a[1 - across], other.b[1 - across]) - epsilon
-        && p[1 - across] <= Math.max(other.a[1 - across], other.b[1 - across]) + epsilon);
+      const j = walls.findIndex(other => {
+        const [u, v] = delta(other), x = p[0] - other.a[0], y = p[1] - other.a[1];
+        const projection = x * u + y * v;
+        return Math.abs(dx * v - dy * u) > epsilon && Math.abs(x * v - y * u) <= epsilon
+          && projection >= -epsilon && projection <= u * u + v * v + epsilon;
+      });
       if (j < 0) continue;
       const pair: [number, number] = i < j ? [i, j] : [j, i];
       if (!seen.has(pair.join(':'))) pairs.push(pair);
@@ -129,7 +134,7 @@ function junctions(walls: readonly DetectedWall[]): [number, number][] {
 
 /** a/b are NORMALIZED raster coordinates (top-left origin), thickness is metres.
  * One real modeling transaction provides rollback, collaboration and grouped Undo. */
-export function commitWalls(target: WallTarget, walls: readonly DetectedWall[], fixedHeight?: number): WallCommitResult {
+export function commitWalls(target: WallTarget, walls: readonly (DetectedWall & { layers?: readonly WallLayer[] })[], fixedHeight?: number): WallCommitResult {
   try {
     const capture = currentCapture(target);
     const height = fixedHeight ?? target.wallHeight;
@@ -151,7 +156,14 @@ export function commitWalls(target: WallTarget, walls: readonly DetectedWall[], 
       const key = segmentKey(a, b);
       if (keys.has(key)) throw new Error('A proposed wall duplicates another proposal or an existing wall. Remove the duplicate first.');
       keys.add(key);
-      return { a, b, thickness: wall.thickness };
+      const layers = wall.layers;
+      if (layers && (!layers.length || layers.length > 64 || layers.some(l => !l.name.trim() || l.name.length > 255
+        || !Number.isFinite(l.thickness) || l.thickness <= 0
+        || (l.conductivity !== undefined && (!Number.isFinite(l.conductivity) || l.conductivity <= 0)))
+        || Math.abs(layers.reduce((sum, l) => sum + l.thickness, 0) - wall.thickness) > 1e-6)) {
+        throw new Error('Check layer names, positive values and the total wall thickness.');
+      }
+      return { a, b, thickness: wall.thickness, layers };
     });
     const command: ModelingCommand = {
       id: 'sustainability.accept-walls', labelKey: 'modelingCommand.wall.label', hud: {}, snap: 'modeling',
@@ -166,13 +178,31 @@ export function commitWalls(target: WallTarget, walls: readonly DetectedWall[], 
           created.push(result.expressId);
           if (fixedHeight === undefined && target.attachTo) recordWallTop(tx.store, target.modelId, result.expressId, target.attachTo);
         }
-        const pairs = junctions(walls);
-        if (pairs.length && !wallJoinRefusal(tx.store, target.modelId)) {
-          recordModellingEdit(tx.api, target.modelId, (_methods, draft) => {
+        const pairs = wallJoinRefusal(tx.store, target.modelId) ? [] : junctions(walls);
+        if (pairs.length || mapped.some(wall => wall.layers)) {
+          recordModellingEdit(tx.api, target.modelId, (methods, draft) => {
+            mapped.forEach(({ layers }, index) => {
+              if (!layers) return;
+              writeMaterialLayersInDraft(existing, draft, methods, {
+                kind: 'wall', target: 'element', elementId: created[index], typeId: null,
+                layers: layers.map(l => ({ material: { name: l.name }, thickness: l.thickness })),
+              });
+            });
+            if (!pairs.length) return;
             const anchor = resolveWallJoinAnchor(existing.dataStore, draft.getMutationView());
             for (const [i, j] of pairs) joinWallsInStore(draft, existing.dataStore, anchor, created[i], created[j]);
           });
         }
+        // The fingerprint prevents reusing a conductivity after an inspector
+        // edit replaces the corresponding material or changes the stack.
+        mapped.forEach(({ layers }, index) => layers?.forEach((layer, pos) => {
+          if (layer.conductivity === undefined) return;
+          const set = (key: string, value: string | number) => tx.store.setProperty(target.modelId, created[index],
+            'IfcLite_WallLayers', 'Layer' + (pos + 1) + key, value, typeof value === 'string' ? PropertyValueType.Label : PropertyValueType.Real);
+          if (!set('Name', layer.name) || !set('Thickness', layer.thickness) || !set('Conductivity', layer.conductivity)) {
+            throw new Error('Failed to store layer conductivity.');
+          }
+        }));
         return { created, deleted: [], remesh: created, select: created };
       },
     };

@@ -9,6 +9,7 @@ import { DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/c
 import { Button } from '@/components/ui/button';
 import { analyseReference, defaults, type DetectionSettings, type PlanAnalysis } from '@/lib/sustainability/analyse-reference';
 import { centimetres } from '@/lib/sustainability/review-geometry';
+import { clearDraft, exportDraft } from '@/lib/sustainability/review-drafts';
 import { WallReview } from './WallReview';
 
 registerEnglish(wallReviewEn);
@@ -25,7 +26,9 @@ function Settings({ onRun }: { onRun: (settings: DetectionSettings) => void }) {
     const threshold = Number(data.get('threshold'));
     if (minThickness > maxThickness) { setInvalid(true); return; }
     setInvalid(false);
-    onRun({ minLength, minThickness, maxThickness, threshold });
+    const rawDevice = data.get('device');
+    const device = rawDevice === 'cpu' || rawDevice === 'gpu' ? rawDevice : 'auto';
+    onRun({ minLength, minThickness, maxThickness, threshold, ai: data.get('ai') === 'on', device });
   }
   const fields = [
     ['minLength', 'wallReview.minLength', centimetres(defaults.minLength), 10, 100000],
@@ -42,27 +45,40 @@ function Settings({ onRun }: { onRun: (settings: DetectionSettings) => void }) {
           name={name} defaultValue={initial} min={min} max={max} step={1} />
       </label>)}
       <Button type="submit" size="sm" variant="outline">{t('wallReview.analyse')}</Button>
+      <label className="flex items-center gap-2"><input type="checkbox" name="ai" defaultChecked={defaults.ai} />{t('wallReview.ai')}</label>
+      <label>{t('wallReview.device')}<select name="device" defaultValue="auto" className="ml-2 h-8 rounded border bg-background px-2">
+        <option value="auto">{t('wallReview.deviceAuto')}</option><option value="gpu">GPU</option><option value="cpu">CPU</option>
+      </select></label>
     </form>
     <p className="mt-1 text-muted-foreground">{t('wallReview.rerun')}</p>
     {invalid && <p role="alert" className="text-destructive">{t('wallReview.invalid')}</p>}
   </details>;
 }
 
-function Run({ id, settings, onClose }: { id: string; settings: DetectionSettings; onClose: () => void }) {
+function Run({ id, settings, onClose, rerun, onResume }: { id: string; settings: DetectionSettings; onClose: () => void; rerun: boolean; onResume: () => void }) {
   const { t } = useTranslation();
   const [analysis, setAnalysis] = useState<PlanAnalysis>();
   const [error, setError] = useState<string>();
+  const [hasDraft] = useState(() => {
+    const reference = useViewerStore.getState().appearanceReferences.get(id);
+    try { return Boolean(reference && exportDraft(reference)); }
+    catch (failure) { console.warn('[Wall review] Unable to inspect saved draft', failure); return false; }
+  });
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void analyseReference(id, settings, signal).then(result => {
-      if (!signal.aborted) setAnalysis(result);
+    void analyseReference(id, settings, signal, rerun).then(result => {
+      if (!signal.aborted) {
+        if (rerun) clearDraft(result.target.reference);
+        setAnalysis(result);
+      }
     }).catch((failure: unknown) => {
       if (!signal.aborted) setError(failure instanceof Error ? failure.message : String(failure));
     });
     return () => controller.abort();
-  }, [id, settings]);
-  if (error) return <p role="alert" className="text-destructive">{error}</p>;
+  }, [id, settings, rerun]);
+  if (error) return <div><p role="alert" className="text-destructive">{error}</p>
+    {rerun && hasDraft && <Button variant="outline" onClick={onResume}>{t('wallReview.resume')}</Button>}</div>;
   if (!analysis) return <output>{t('wallReview.busy')}</output>;
   return <WallReview analysis={analysis} onClose={onClose} />;
 }
@@ -73,8 +89,8 @@ export default function WallReviewDialog({ referenceId, onClose }: { referenceId
   const sources = useViewerStore(s => s.appearanceSources);
   const [source, setSource] = useState(() => referenceId ?? useViewerStore.getState().selectedAppearanceReferenceId
     ?? (references.size === 1 ? [...references.keys()][0] : ''));
-  const [run, setRun] = useState({ settings: defaults, generation: 0 });
-  return <DialogContent className="max-h-[94dvh] w-[96vw] gap-3 overflow-y-auto p-5 text-xs sm:max-w-6xl"
+  const [run, setRun] = useState({ settings: defaults, generation: 0, rerun: false });
+  return <DialogContent className="max-h-[98dvh] w-[98vw] gap-2 overflow-y-auto p-3 text-xs sm:max-w-[98vw]"
     onPointerDownOutside={event => event.preventDefault()}>
     <DialogHeader>
       <DialogTitle>{t('wallReview.title')}</DialogTitle>
@@ -95,8 +111,11 @@ export default function WallReviewDialog({ referenceId, onClose }: { referenceId
           })}
         </select>
       </label>
-      <Settings onRun={settings => setRun(previous => ({ settings, generation: previous.generation + 1 }))} />
-      {source && <Run key={source + ':' + run.generation} id={source} settings={run.settings} onClose={onClose} />}
+      <Settings onRun={settings => {
+        setRun(previous => ({ settings, generation: previous.generation + 1, rerun: true }));
+      }} />
+      {source && <Run key={source + ':' + run.generation} id={source} settings={run.settings} onClose={onClose} rerun={run.rerun}
+        onResume={() => setRun(previous => ({ ...previous, generation: previous.generation + 1, rerun: false }))} />}
     </>}
   </DialogContent>;
 }
