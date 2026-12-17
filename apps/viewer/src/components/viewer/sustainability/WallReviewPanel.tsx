@@ -5,9 +5,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { registerEnglish, useTranslation } from '@/i18n';
 import { wallReviewEn } from '@/i18n/catalogues/wall-review.en';
 import { useViewerStore } from '@/store';
-import { DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import type { PlanReviewSurface } from '../plan/plan-review-surface';
 import { Button } from '@/components/ui/button';
-import { analyseReference, defaults, type DetectionSettings, type PlanAnalysis } from '@/lib/sustainability/analyse-reference';
+import { analyseReference, prepareReference, defaults, type DetectionSettings, type PlanAnalysis } from '@/lib/sustainability/analyse-reference';
 import { centimetres } from '@/lib/sustainability/review-geometry';
 import { clearDraft, exportDraft } from '@/lib/sustainability/review-drafts';
 import { WallReview } from './WallReview';
@@ -56,7 +56,7 @@ function Settings({ onRun }: { onRun: (settings: DetectionSettings) => void }) {
   </details>;
 }
 
-function Run({ id, settings, onClose, rerun, onResume }: { id: string; settings: DetectionSettings; onClose: () => void; rerun: boolean; onResume: () => void }) {
+function Run({ id, settings, onClose, rerun, onResume, surface, manual }: { id: string; settings: DetectionSettings; onClose: () => void; rerun: boolean; onResume: () => void; surface: PlanReviewSurface; manual: boolean }) {
   const { t } = useTranslation();
   const [analysis, setAnalysis] = useState<PlanAnalysis>();
   const [error, setError] = useState<string>();
@@ -68,7 +68,7 @@ function Run({ id, settings, onClose, rerun, onResume }: { id: string; settings:
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void analyseReference(id, settings, signal, rerun).then(result => {
+    void (manual && !rerun ? prepareReference(id, signal) : analyseReference(id, settings, signal, rerun)).then(result => {
       if (!signal.aborted) {
         if (rerun) clearDraft(result.target.reference);
         setAnalysis(result);
@@ -77,26 +77,30 @@ function Run({ id, settings, onClose, rerun, onResume }: { id: string; settings:
       if (!signal.aborted) setError(failure instanceof Error ? failure.message : String(failure));
     });
     return () => controller.abort();
-  }, [id, settings, rerun]);
+  }, [id, settings, rerun, manual]);
   if (error) return <div><p role="alert" className="text-destructive">{error}</p>
     {rerun && hasDraft && <Button variant="outline" onClick={onResume}>{t('wallReview.resume')}</Button>}</div>;
   if (!analysis) return <output>{t('wallReview.busy')}</output>;
-  return <WallReview analysis={analysis} onClose={onClose} />;
+  return <WallReview analysis={analysis} onClose={onClose} surface={surface} manual={manual && !rerun} />;
 }
 
-export default function WallReviewDialog({ referenceId, onClose }: { referenceId?: string; onClose: () => void }) {
+export default function WallReviewPanel({ referenceId, onClose, surface, manual = false }: { referenceId?: string; onClose: () => void; surface: PlanReviewSurface; manual?: boolean }) {
   const { t } = useTranslation();
   const references = useViewerStore(s => s.appearanceReferences);
   const sources = useViewerStore(s => s.appearanceSources);
   const [source, setSource] = useState(() => referenceId ?? useViewerStore.getState().selectedAppearanceReferenceId
     ?? (references.size === 1 ? [...references.keys()][0] : ''));
   const [run, setRun] = useState({ settings: defaults, generation: 0, rerun: false });
-  return <DialogContent className="max-h-[98dvh] w-[98vw] gap-2 overflow-y-auto p-3 text-xs sm:max-w-[98vw]"
-    onPointerDownOutside={event => event.preventDefault()}>
-    <DialogHeader>
-      <DialogTitle>{t('wallReview.title')}</DialogTitle>
-      <DialogDescription>{t('wallReview.help')}</DialogDescription>
-    </DialogHeader>
+  // Keep the child inputs' keyboard events out of the parent Plan shortcut handler.
+  // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+  return <section data-wall-review aria-label={t('wallReview.title')}
+    className="h-full w-80 shrink-0 space-y-3 overflow-y-auto border-l bg-background p-3 text-xs"
+    onKeyDown={event => event.stopPropagation()}>
+    <header className="flex items-center justify-between gap-2">
+      <strong>{t('wallReview.title')}</strong>
+      <Button size="sm" variant="ghost" onClick={onClose}>{t('wallReview.closeDraft')}</Button>
+    </header>
+    <details><summary className="cursor-pointer text-muted-foreground">{t('wallReview.about')}</summary><p>{t('wallReview.help')}</p></details>
     {references.size === 0 ? <p>{t('wallReview.empty')}</p> : <>
       <label className="flex min-w-0 items-center gap-3">
         {t('wallReview.source')}
@@ -118,8 +122,8 @@ export default function WallReviewDialog({ referenceId, onClose }: { referenceId
       <Settings onRun={settings => {
         setRun(previous => ({ settings, generation: previous.generation + 1, rerun: true }));
       }} />
-      {source && <Run key={source + ':' + run.generation} id={source} settings={run.settings} onClose={onClose} rerun={run.rerun}
+      {source && <Run key={source + ':' + run.generation} id={source} settings={run.settings} onClose={onClose} rerun={run.rerun} surface={surface} manual={manual}
         onResume={() => setRun(previous => ({ ...previous, generation: previous.generation + 1, rerun: false }))} />}
     </>}
-  </DialogContent>;
+  </section>;
 }

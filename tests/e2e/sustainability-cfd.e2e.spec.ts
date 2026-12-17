@@ -8,8 +8,9 @@ import { join } from 'node:path';
 
 test.skip(process.env.IFC_LITE_ANALYSIS_E2E !== '1', 'Start the local analysis service and set IFC_LITE_ANALYSIS_E2E=1.');
 
-test('Archicad FZK house → validated exterior CFD surface → metric STL', async ({ page }, info) => {
-  const file = join(process.cwd(), 'apps/viewer/public/_fixtures/AC20-FZK-Haus.ifc');
+test('IFC building → validated exterior CFD surface → metric STL', async ({ page }, info) => {
+  test.setTimeout(420000);
+  const file = process.env.IFC_LITE_CFD_FIXTURE || join(process.cwd(), 'apps/viewer/public/_fixtures/AC20-FZK-Haus.ifc');
   test.skip(!existsSync(file), 'The real IFC fixture is absent. Run pnpm fixtures and stage AC20-FZK-Haus.ifc.');
   await page.setViewportSize({ width: 1550, height: 980 });
   await page.goto('/');
@@ -18,17 +19,21 @@ test('Archicad FZK house → validated exterior CFD surface → metric STL', asy
     const state = globalThis.__ifc_lite_viewer_store__?.getState();
     return !!state && !state.loading && !state.geometryStreamingActive && state.models.size === 1
       && [...state.models.values()].every(model => model.ifcDataStore && model.loadState === 'complete');
-  }, undefined, { timeout: 30000 });
+  }, undefined, { timeout: 180000 });
   await page.getByRole('tab', { name: 'CFD', exact: true }).click();
   await page.locator('[data-command-id="cfd:shell"]').first().click();
-  const dialog = page.getByRole('dialog', { name: 'External CFD shell' });
-  await dialog.getByRole('spinbutton', { name: 'Detail size (m)' }).fill('0.4');
-  await dialog.getByRole('spinbutton', { name: 'Gap closing radius (m)' }).fill('0.4');
-  const response = page.waitForResponse(item => item.url().endsWith('/v1/cfd') && item.request().method() === 'POST');
+  const dialog = page.getByRole('region', { name: 'External CFD shell' });
+  await dialog.getByRole('spinbutton', { name: 'Simplification tolerance (m)' }).fill('0.05');
+  await dialog.getByRole('spinbutton', { name: 'Gap tolerance (m)' }).fill('0.1');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('cfd-model.png') });
+  const response = page.waitForResponse(item => item.url().endsWith('/v1/cfd') && item.request().method() === 'POST', { timeout: 195000 });
   await dialog.getByRole('button', { name: 'Generate preview' }).click();
   const actual = await response;
-  expect(actual.ok(), await actual.text()).toBe(true);
+  if (!actual.ok()) throw new Error(await actual.text());
   const result = await actual.json();
+  expect(result.diagnostics.algorithm).toBe('planar-envelope');
+  expect(result.diagnostics.sourcePlanes).toBeGreaterThan(0);
   expect(result.diagnostics.watertight).toBe(true);
   expect(result.diagnostics.boundaryEdges).toBe(0);
   expect(result.diagnostics.nonManifoldEdges).toBe(0);
@@ -39,11 +44,15 @@ test('Archicad FZK house → validated exterior CFD surface → metric STL', asy
   await expect(dialog.getByRole('button', { name: 'Export STL' })).toBeEnabled();
   const canvas = dialog.locator('canvas');
   await expect(canvas).toBeVisible();
-  await dialog.screenshot({ path: info.outputPath('cfd-shell.png') });
+  await page.screenshot({ path: info.outputPath('cfd-shell.png') });
   const before = await canvas.screenshot();
+  await dialog.getByRole('button', { name: 'Original', exact: true }).click();
+  await expect.poll(async () => before.equals(await canvas.screenshot())).toBe(false);
+  await page.screenshot({ path: info.outputPath('cfd-original.png') });
+  await dialog.getByRole('button', { name: 'Shell', exact: true }).click();
   await dialog.getByRole('checkbox', { name: 'Show source edges' }).check();
   await expect.poll(async () => before.equals(await canvas.screenshot())).toBe(false);
-  await dialog.screenshot({ path: info.outputPath('cfd-source-comparison.png') });
+  await page.screenshot({ path: info.outputPath('cfd-source-comparison.png') });
   const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export STL' }).click()]);
   const bytes = await readFile(await download.path());
   await download.saveAs(info.outputPath('cfd-fzk.stl'));

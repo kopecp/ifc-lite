@@ -17,7 +17,7 @@ function model(id: string, expressId: number, idOffset: number, origin: [number,
     coordinateInfo: { originShift: { x: 0, y: 0, z: 0 }, originalBounds: bounds, shiftedBounds: bounds, hasLargeCoordinates: false } };
   return { ...fixtureModel(id, { idOffset, entities: [{ expressId: 1, type: 'IfcWall' }] }), geometryResult: geometry };
 }
-const options = { modelIds: ['a', 'b'], visibleOnly: true, cellSize: .2, closingRadius: 0 };
+const options = { modelIds: ['a', 'b'], visibleOnly: true, detailTolerance: .05, gapTolerance: .1, preserveCourtyards: true };
 beforeEach(() => useViewerStore.getState().resetViewerState());
 
 it('collects a federation in metres with placement applied once and preserves its origin', async () => {
@@ -31,6 +31,10 @@ it('collects a federation in metres with placement applied once and preserves it
   assert.deepEqual(world(3), [200, 100, 1]);
   assert.deepEqual(source.indices, [0, 1, 2, 3, 4, 5]);
   assert.deepEqual(source.sources.map(source => source.triangles), [1, 1]);
+  assert.deepEqual(source.parts, [
+    { firstTriangle: 0, triangleCount: 1, ifcType: 'IfcWall' },
+    { firstTriangle: 1, triangleCount: 1, ifcType: 'IfcWall' },
+  ]);
   assert.deepEqual([...a.geometryResult.meshes[0].positions], [0, 0, 0, 2, 0, 0, 0, 0, -1], 'source buffers are unchanged');
 });
 
@@ -56,4 +60,14 @@ it('a source snapshot becomes stale when visibility changes and an aborted reque
   assert.equal(input.current(useViewerStore.getState()), false);
   const controller = new AbortController(); controller.abort();
   await assert.rejects(collectCfdInput({ ...options, modelIds: ['a'] }, controller.signal), { name: 'AbortError' });
+});
+
+it('keeps a shell during cache writes but detects replaced geometry on the same model', async () => {
+  const a = model('a', 1, 0, [0, 0, 0]);
+  useViewerStore.setState(fixtureModels(a));
+  const snapshot = await collectCfdInput({ ...options, modelIds: ['a'] }, new AbortController().signal);
+  const state = useViewerStore.getState();
+  assert.ok(snapshot.current({ ...state, models: new Map([['a', { ...a, cacheState: 'hit' }]]) }));
+  const updated = model('a', 1, 0, [3, 0, 0]);
+  assert.ok(!snapshot.current({ ...state, models: new Map([['a', { ...a, geometryResult: updated.geometryResult }]]) }));
 });

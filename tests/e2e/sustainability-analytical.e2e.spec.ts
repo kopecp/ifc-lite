@@ -24,7 +24,7 @@ async function previewSpaces(page: Page, file: string) {
   }, undefined, { timeout: 30000 });
   await page.getByRole('tab', { name: 'Sustainability', exact: true }).click();
   await page.locator('[data-command-id="sustainability:analytical"]').first().click();
-  const dialog = page.getByRole('dialog', { name: 'Analytical model' });
+  const dialog = page.getByRole('region', { name: 'Analytical model' });
   await expect(dialog.getByRole('radio', { name: 'IfcSpace' })).toBeChecked();
   await dialog.getByRole('button', { name: 'Build preview' }).click();
   await expect(dialog.locator('canvas').or(dialog.getByRole('alert')).first()).toBeVisible({ timeout: 50000 });
@@ -34,14 +34,14 @@ async function previewSpaces(page: Page, file: string) {
   return dialog;
 }
 
-test('Archicad FZK house → rooms and glazing in context', async ({ page }, info) => {
+test('IFC building → rooms and glazing in context', async ({ page }, info) => {
   const dialog = await previewSpaces(page, '_fixtures/AC20-FZK-Haus.ifc');
   await expect(dialog.getByText('7 zones · 49 surfaces · 13 openings')).toBeVisible();
   await expect(dialog.getByText(/Reconstructed 7 closed IfcSpace meshes/)).toBeVisible();
-  await dialog.screenshot({ path: info.outputPath('energy-fzk.png') });
+  await page.screenshot({ path: info.outputPath('energy-fzk.png') });
   await dialog.getByRole('button', { name: 'Energy model only' }).click();
   await dialog.getByRole('button', { name: 'Fit', exact: true }).click();
-  await dialog.screenshot({ path: info.outputPath('energy-fzk-solo.png') });
+  await page.screenshot({ path: info.outputPath('energy-fzk-solo.png') });
   const [download] = await Promise.all([
     page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export gbXML' }).click(),
   ]);
@@ -60,7 +60,7 @@ test('Archicad FZK house → rooms and glazing in context', async ({ page }, inf
 test('imported architectural sample → native IfcSpace preview and IFC overlay', async ({ page }, info) => {
   const dialog = await previewSpaces(page, 'samples/building-architecture.ifc');
   await expect(dialog.getByText(/2 zones ·/)).toBeVisible();
-  await dialog.screenshot({ path: info.outputPath('energy-spaces.png') });
+  await page.screenshot({ path: info.outputPath('energy-spaces.png') });
 });
 
 test('placed PDF and IFC walls → inspect energy surfaces in context → export gbXML and HBJSON', async ({ page }, info) => {
@@ -68,7 +68,7 @@ test('placed PDF and IFC walls → inspect energy surfaces in context → export
   await review.getByRole('button', { name: 'Create included (4)' }).click();
   await expect(page.getByText(/IFC walls created · 4/).first()).toBeVisible();
   await page.locator('[data-command-id="sustainability:analytical"]').first().click();
-  const dialog = page.getByRole('dialog', { name: 'Analytical model' });
+  const dialog = page.getByRole('region', { name: 'Analytical model' });
   await expect(dialog.getByRole('radio', { name: 'Wall axes' })).toBeChecked();
   await expect(dialog.getByRole('button', { name: 'Export gbXML' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Build preview' }).click();
@@ -82,7 +82,7 @@ test('placed PDF and IFC walls → inspect energy surfaces in context → export
   const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
   await page.mouse.click(x, y);
   await expect(dialog.getByText('Gross area')).toBeVisible();
-  await dialog.screenshot({ path: info.outputPath('energy-preview.png') });
+  await page.screenshot({ path: info.outputPath('energy-preview.png') });
   const before = await canvas.screenshot();
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -98,7 +98,7 @@ test('placed PDF and IFC walls → inspect energy surfaces in context → export
   const drawing = await canvas.screenshot();
   await dialog.getByRole('group', { name: 'IFC context' }).getByRole('checkbox').first().check();
   await expect.poll(async () => drawing.equals(await canvas.screenshot())).toBe(false);
-  await dialog.screenshot({ path: info.outputPath('energy-context.png') });
+  await page.screenshot({ path: info.outputPath('energy-context.png') });
   for (const button of ['Export gbXML', 'Export HBJSON']) {
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: button }).click()]);
     const contents = await readFile(await download.path(), 'utf8');

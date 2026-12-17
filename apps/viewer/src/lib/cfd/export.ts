@@ -8,13 +8,14 @@ import type { CfdResult } from './types';
 export function cfdStl(result: CfdResult): Uint8Array {
   if (!result.diagnostics.watertight) throw new Error('CFD shell failed edge validation.');
   const { positions, indices } = result;
-  if (!indices.length || indices.length % 3 || indices.length > 1_200_000) throw new Error('Invalid shell triangle count.');
+  if (!indices.length || indices.length % 3 || indices.length / 3 > 0xffffffff) throw new Error('Invalid shell triangle count.');
   const data = new Uint8Array(84 + indices.length / 3 * 50);
   data.set(new TextEncoder().encode('IFC Lite CFD shell | local metres | Z-up | see companion JSON report'));
   const view = new DataView(data.buffer);
   view.setUint32(80, indices.length / 3, true);
   for (let i = 0; i < indices.length; i += 3) {
-    const vertex = (n: number) => positions.slice(indices[i + n] * 3, indices[i + n] * 3 + 3);
+    // Validate and compute normals in the precision of the STL coordinates.
+    const vertex = (n: number) => positions.slice(indices[i + n] * 3, indices[i + n] * 3 + 3).map(Math.fround);
     const [a, b, c] = [vertex(0), vertex(1), vertex(2)];
     if ([a, b, c].some(point => point.length !== 3 || point.some(value => !Number.isFinite(value)))) throw new Error('Invalid shell vertex.');
     const u = b.map((value, axis) => value - a[axis]), v = c.map((value, axis) => value - a[axis]);

@@ -14,16 +14,23 @@ export function createShellScene(container: HTMLElement, result: CfdMesh, source
     const buffer = new THREE.BufferGeometry();
     buffer.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
     buffer.setIndex(mesh.indices);
-    buffer.computeVertexNormals();
+    // Facet normals keep roof ridges and façade corners sharp.
     return buffer;
   };
-  const shellGeometry = geometry(result), sourceGeometry = geometry(source);
-  const shellMaterial = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: .8, side: THREE.DoubleSide });
+  const shellGeometry = geometry(result);
+  const edges = new THREE.EdgesGeometry(shellGeometry, 12);
+  const line = new THREE.LineBasicMaterial({ color: '#31556a', transparent: true, opacity: .68 });
+  const ridges = new THREE.LineSegments(edges, line);
+  scene.add(ridges);
+  const shellMaterial = new THREE.MeshStandardMaterial({ color: '#8bc6dc', flatShading: true, roughness: .95, side: THREE.DoubleSide });
   const sourceMaterial = new THREE.MeshBasicMaterial({ color: '#475569', wireframe: true,
     transparent: true, opacity: .18, depthWrite: false, side: THREE.DoubleSide });
-  const shell = new THREE.Mesh(shellGeometry, shellMaterial), original = new THREE.Mesh(sourceGeometry, sourceMaterial);
-  original.visible = false;
-  scene.add(shell, original, new THREE.HemisphereLight('#ffffff', '#64748b', 2));
+  const comparison = new THREE.MeshStandardMaterial({ color: '#b8c2c9', roughness: 1, flatShading: true, side: THREE.DoubleSide });
+  const shell = new THREE.Mesh(shellGeometry, shellMaterial);
+  // A large federation can have millions of triangles. Defer allocation
+  // until the user actually chooses to compare against the original.
+  let original: THREE.Mesh<THREE.BufferGeometry, THREE.Material> | undefined;
+  scene.add(shell, new THREE.HemisphereLight('#ffffff', '#64748b', 2));
   const sun = new THREE.DirectionalLight('#ffffff', 2);
   sun.position.set(1, -2, 4);
   scene.add(sun);
@@ -32,7 +39,7 @@ export function createShellScene(container: HTMLElement, result: CfdMesh, source
   const centre = box.getCenter(new THREE.Vector3()), diagonal = Math.max(1, box.getSize(new THREE.Vector3()).length());
   const camera = new THREE.PerspectiveCamera(42, 1, diagonal / 1000, diagonal * 20);
   camera.up.set(0, 0, 1);
-  camera.position.copy(centre).add(new THREE.Vector3(1, -1.3, .9).normalize().multiplyScalar(diagonal * 1.5));
+  camera.position.copy(centre).add(new THREE.Vector3(1, -1.3, .9).normalize().multiplyScalar(diagonal * 1.28));
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(centre);
   controls.update();
@@ -50,8 +57,24 @@ export function createShellScene(container: HTMLElement, result: CfdMesh, source
   observer.observe(container);
   controls.addEventListener('change', render);
   resize();
-  return { showSource(show: boolean) { original.visible = show; render(); }, dispose() {
-    observer.disconnect(); controls.dispose(); shellGeometry.dispose(); sourceGeometry.dispose();
-    shellMaterial.dispose(); sourceMaterial.dispose(); renderer.dispose(); renderer.domElement.remove();
-  } };
+  return {
+    reset() { controls.reset(); render(); },
+    compare(sourceOnly: boolean, overlay: boolean) {
+      if ((sourceOnly || overlay) && !original) {
+        original = new THREE.Mesh(geometry(source), comparison);
+        scene.add(original);
+      }
+      shell.visible = ridges.visible = !sourceOnly;
+      if (original) {
+        original.visible = sourceOnly || overlay;
+        original.material = sourceOnly ? comparison : sourceMaterial;
+      }
+      render();
+    },
+    dispose() {
+      edges.dispose(); line.dispose(); comparison.dispose();
+      observer.disconnect(); controls.dispose(); shellGeometry.dispose(); original?.geometry.dispose();
+      shellMaterial.dispose(); sourceMaterial.dispose(); renderer.dispose(); renderer.domElement.remove();
+    },
+  };
 }

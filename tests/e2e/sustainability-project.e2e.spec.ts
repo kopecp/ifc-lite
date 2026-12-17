@@ -13,10 +13,10 @@ test.beforeEach(async ({ request }) => {
   test.skip(!probe.ok() || !/javascript|ecmascript/i.test(probe.headers()['content-type'] ?? ''),
     'Working-project diagnostics import viewer source modules; run against Vite dev (PLAYWRIGHT_PORT=5173).');
 });
-async function openProjectDialog(page: Page) {
+async function openProjectPane(page: Page) {
   await page.getByRole('tab', { name: 'File', exact: true }).click();
   await page.locator('[data-command-id="file:working-project"]').first().click();
-  return page.getByRole('dialog', { name: 'Working project', exact: true });
+  return page.getByRole('region', { name: 'Working project', exact: true });
 }
 /** Read the real IFC overlay, not editor proposals. These diagnostics are also
  * used by the viewer's semantic snap tool and include authored wall geometry. */
@@ -61,7 +61,7 @@ test('working project ZIP restores IFC materials, calibrated scan and a partiall
   await expect(page.getByText(/IFC walls created · 1/).first()).toBeVisible();
   const before = await snapshot(page);
   expect(before.axes).toHaveLength(1); expect(before.materials).toEqual(['Brick', 'Insulation']); expect(before.layers).toEqual([0.2, 0.1]);
-  const project = await openProjectDialog(page);
+  const project = await openProjectPane(page);
   const [download] = await Promise.all([page.waitForEvent('download'), project.getByRole('button', { name: 'Download project ZIP', exact: true }).click()]);
   const archive = info.outputPath('partial-wall-review.ifclite.zip'); await download.saveAs(archive);
   await expect(project.getByRole('alert')).toHaveCount(0);
@@ -72,7 +72,7 @@ test('working project ZIP restores IFC materials, calibrated scan and a partiall
     reopened.on('console', event => { if (event.text().includes('[Working project]')) errors.push(event.text()); });
     reopened.on('pageerror', e => { errors.push(e.message); });
     await reopened.goto(new URL('/', page.url()).href);
-    const opener = await openProjectDialog(reopened);
+    const opener = await openProjectPane(reopened);
     await opener.getByLabel('Open project ZIP', { exact: true }).setInputFiles(archive);
     await expect(opener).toHaveCount(0, { timeout: 30000 });
     await expect.poll(async () => errors.length ? errors : reopened.evaluate(() => {
@@ -84,7 +84,7 @@ test('working project ZIP restores IFC materials, calibrated scan and a partiall
     expect(restored).toEqual(before);
     await reopened.getByRole('tab', { name: 'Sustainability', exact: true }).click();
     await reopened.locator('[data-command-id="model:detect-walls"]').first().click();
-    const draft = reopened.getByRole('dialog', { name: 'Review wall proposals', exact: true });
+    const draft = reopened.getByRole('region', { name: 'Review wall proposals', exact: true });
     await expect(draft.getByText('Resumed saved review', { exact: true })).toBeVisible({ timeout: 20000 });
     await expect(draft.getByText('0 of 1 selected', { exact: true })).toBeVisible();
     await expect(draft.getByText(/× 30 cm/)).toHaveCount(1);
@@ -130,7 +130,7 @@ test('working project folder preserves an external IFC link and refuses a differ
   }), { timeout: 30000 }).toEqual({ loading: false, models: [
     { name: 'Untitled_Project.ifc', parsed: true }, { name: 'building-architecture.ifc', parsed: true },
   ] });
-  const project = await openProjectDialog(page);
+  const project = await openProjectPane(page);
   await project.getByRole('combobox').nth(1).selectOption('linked');
   await project.getByRole('button', { name: 'Save project', exact: true }).click();
   await expect(page.getByText('Project saved', { exact: true }).first()).toBeVisible({ timeout: 15000 });
@@ -139,7 +139,7 @@ test('working project folder preserves an external IFC link and refuses a differ
   const reopened = await context.newPage();
   try {
     await reopened.setViewportSize({ width: 1550, height: 980 }); await reopened.goto(new URL('/', page.url()).href);
-    let dialog = await openProjectDialog(reopened);
+    let dialog = await openProjectPane(reopened);
     await dialog.getByRole('button', { name: 'Open project', exact: true }).click();
     await reopened.waitForFunction(() => {
       const state = globalThis.__ifc_lite_viewer_store__?.getState();
@@ -147,7 +147,7 @@ test('working project folder preserves an external IFC link and refuses a differ
     }, undefined, { timeout: 30000 });
     // The primary load replaces the ribbon. Reopen its manager if that closed
     // the first dialog; project metadata remains owned by the project service.
-    if (!await dialog.isVisible()) dialog = await openProjectDialog(reopened);
+    if (!await dialog.isVisible()) dialog = await openProjectPane(reopened);
     await expect(dialog.getByText('Missing links', { exact: true })).toBeVisible({ timeout: 15000 });
     const different = Buffer.from(buffer.toString('utf8').replace('Building-Architecture.ifc', 'Revised-Architecture.ifc'));
     await dialog.getByLabel('Locate original', { exact: true }).setInputFiles({ ...file, buffer: different });
@@ -169,6 +169,6 @@ test('working project folder preserves an external IFC link and refuses a differ
     });
     expect(refusal.type).toBe('IfcWall'); expect(refusal.permission).toEqual({ allowed: false, reason: 'project-reference' });
     expect(refusal.result).toBeNull(); expect(refusal.after).toBe(refusal.before);
-    await dialog.screenshot({ path: info.outputPath('folder-reconnected-readonly.png') });
+    await page.screenshot({ path: info.outputPath('folder-reconnected-readonly.png') });
   } finally { await reopened.close(); }
 });

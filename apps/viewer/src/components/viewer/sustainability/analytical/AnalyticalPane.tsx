@@ -6,7 +6,7 @@ import { registerEnglish, useTranslation } from '@/i18n';
 import { analyticalEn } from '@/i18n/catalogues/analytical.en';
 import { useViewerStore } from '@/store';
 import { Button } from '@/components/ui/button';
-import { DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EngineeringPane } from '../../engineering/EngineeringPane';
 import { modelStoreys } from '@/lib/commands/modeling/workspace-storeys';
 import { buildAnalyticalModel, type AnalyticalModel } from '@/lib/sustainability/analytical-model';
 import { collectAnalyticalInput, hasIfcSpaces, type AnalyticalOptions, type AnalyticalInput } from '@/lib/sustainability/analytical-source';
@@ -48,7 +48,7 @@ function initialOptions(modelId: string): AnalyticalOptions {
     storeyIds: null, defaultHeight: 3, tolerance: .15 };
 }
 
-export default function AnalyticalDialog({ onClose }: { onClose: () => void }) {
+export default function AnalyticalPane({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const models = useViewerStore(s => s.models);
   const active = useViewerStore(s => s.session?.modelId);
@@ -60,7 +60,7 @@ export default function AnalyticalDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const running = useRef<AbortController | null>(null);
-  const lifetime = useCallback((element: HTMLDivElement | null) => {
+  const lifetime = useCallback((element: HTMLElement | null) => {
     if (element) return () => running.current?.abort();
   }, []);
   const walls = options.method === 'walls';
@@ -94,16 +94,7 @@ export default function AnalyticalDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return <DialogContent className={review
-    ? 'flex h-[92dvh] w-[96vw] max-w-none flex-col gap-3 p-4 text-xs'
-    : 'w-[96vw] max-w-lg p-5 text-xs'}
-    onPointerDownOutside={event => event.preventDefault()}>
-    <div ref={lifetime}>
-      <DialogHeader className="pr-8">
-        <DialogTitle>{t('analytical.title')}</DialogTitle>
-        <DialogDescription>{t('analytical.help')}</DialogDescription>
-      </DialogHeader>
-    </div>
+  return <EngineeringPane hostRef={lifetime} title={t('analytical.title')} description={t('analytical.help')} preview={!!review}>
     {review ? <Preview input={review.input} model={review.model} onClose={onClose} onBack={() => setReview(undefined)} />
       : !available.length ? <p>{t(models.size ? 'analytical.notReady' : 'analytical.noModel')}</p>
       : <form onSubmit={submit} className="space-y-4">
@@ -118,7 +109,7 @@ export default function AnalyticalDialog({ onClose }: { onClose: () => void }) {
           </label>
           <fieldset className="space-y-2">
             <legend className="font-medium">{t('analytical.mode')}</legend>
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-2">
               {(['spaces', 'meshes', 'walls'] as const).map(method => <label className="flex items-center gap-2" key={method}>
                 <input type="radio" name="method" checked={options.method === method}
                   onChange={() => { setOptions({ ...options, method }); setError(undefined); }} />
@@ -156,5 +147,5 @@ export default function AnalyticalDialog({ onClose }: { onClose: () => void }) {
           }}>{t('analytical.cancel')}</Button>
         </div>
       </form>}
-  </DialogContent>;
+  </EngineeringPane>;
 }

@@ -26,6 +26,7 @@ import { ChunkErrorBoundary } from '@/components/ChunkErrorBoundary';
 import { lazyChunk } from '@/lib/lazy-chunk';
 import { LiveViewerScope, useViewerStore } from '@/store';
 import { loadBuiltinCommands } from '@/lib/commands/modeling/lazy-edit-commands';
+import { useWallReviewWorkspace } from '@/lib/sustainability/wall-review-workspace';
 import { MODEL_3D_MIN_PX, PLAN_MIN_PX, effectiveModelLayout, planPaneResize, planPaneWidth, splitFits, useMeasuredSplitWidth } from './model-layout';
 
 const PlanView = lazyChunk(() =>
@@ -41,7 +42,9 @@ export function ModelWorkspaceSplit({ children }: { children: ReactNode }) {
   const [headerHost, setHeaderHost] = useState<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const width = useMeasuredSplitWidth(hostRef);
-  const layout = effectiveModelLayout(pick, width);
+  const reviewingWalls = useWallReviewWorkspace(s => s.open);
+  const fullPlan = inWorkspace && reviewingWalls && pick === 'plan';
+  const layout = fullPlan ? 'plan' : effectiveModelLayout(pick, width);
   const planRef = useRef<PanelImperativeHandle>(null);
   const showPlan = inWorkspace && layout !== '3d';
 
@@ -68,7 +71,7 @@ export function ModelWorkspaceSplit({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!inWorkspace) { applied.current = null; return; }
     const next = showPlan ? layout as 'plan' | 'split' : null;
-    const action = planPaneResize(applied.current, next, width);
+    const action = fullPlan ? width : planPaneResize(applied.current, next, width);
     if (action === null) return;
     const frame = requestAnimationFrame(() => {
       applied.current = next;
@@ -76,18 +79,18 @@ export function ModelWorkspaceSplit({ children }: { children: ReactNode }) {
       else planRef.current?.resize(`${action}px`);
     });
     return () => cancelAnimationFrame(frame);
-  }, [inWorkspace, showPlan, layout, width]);
+  }, [inWorkspace, showPlan, layout, width, fullPlan]);
 
   return (
     // The shared bar sits above the persistent pane group.
     <div ref={hostRef} data-model-split-width={width} className="flex h-full min-w-0 flex-1 flex-col">
       {inWorkspace && <div ref={setHeaderHost} className="shrink-0 min-w-0" />}
-      {inWorkspace && picked && pick !== '3d' && width > 0 && !splitFits(width) && (
+      {inWorkspace && !fullPlan && picked && pick !== '3d' && width > 0 && !splitFits(width) && (
         <output data-model-layout-notice className="shrink-0 border-b border-border px-2 py-1 text-xs text-muted-foreground">{t('modelWorkspace.plan.noRoom')}</output>
       )}
       <PanelGroup orientation="horizontal" className="h-full min-w-0 flex-1" data-model-layout={showPlan ? layout : '3d'}>
         {inWorkspace && (
-          <Panel id="model-plan-panel" collapsible collapsedSize="0px" panelRef={planRef} defaultSize={showPlan ? `${planPaneWidth(layout as 'plan' | 'split', width)}px` : '0px'} minSize={`${PLAN_MIN_PX}px`}>
+          <Panel id="model-plan-panel" collapsible collapsedSize="0px" panelRef={planRef} defaultSize={fullPlan ? '100%' : showPlan ? `${planPaneWidth(layout as 'plan' | 'split', width)}px` : '0px'} minSize={`${PLAN_MIN_PX}px`}>
             <div data-model-plan-pane aria-hidden={!showPlan} inert={!showPlan} className="h-full w-full">
               {/* A modelling surface like the 3D view: while shown, it follows an edit in its own task (#10535). */}
               <LiveViewerScope live={showPlan}>
@@ -100,12 +103,12 @@ export function ModelWorkspaceSplit({ children }: { children: ReactNode }) {
             </div>
           </Panel>
         )}
-        {showPlan && (
+        {showPlan && !fullPlan && (
           <PanelResizeHandle className="shell-splitter-v" />
         )}
         {/* Never narrower than its HUD needs (measured, `model-layout.ts`); bare numbers are px in v4, so sizes carry units. */}
-        <Panel id="model-3d-panel" minSize={showPlan ? `${MODEL_3D_MIN_PX}px` : undefined}>
-          {children}
+        <Panel id="model-3d-panel" minSize={fullPlan ? '0px' : showPlan ? `${MODEL_3D_MIN_PX}px` : undefined} maxSize={fullPlan ? '0px' : undefined}>
+          <div className={`h-full w-full ${fullPlan ? 'invisible' : ''}`} aria-hidden={fullPlan} inert={fullPlan}>{children}</div>
         </Panel>
       </PanelGroup>
     </div>

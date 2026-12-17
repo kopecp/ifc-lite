@@ -164,8 +164,8 @@ export function Preview({ input, model, onBack, onClose }: {
   const diagnostics = [...input.diagnostics, ...model.diagnostics];
   const openings = model.surfaces.reduce((sum, surface) => sum + (surface.openings?.length ?? 0), 0);
   return <>
-    <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[minmax(0,1fr)_18rem]">
-      <section className="flex min-h-72 min-w-0 flex-col overflow-hidden rounded border">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_min(36%,18rem)]">
+      <section className="flex min-h-72 min-w-0 flex-col overflow-hidden border-r">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b p-2">
           <span className="ml-1 font-medium">{[
             t('analytical.zoneCount', { count: model.zones.length }),
@@ -193,7 +193,7 @@ export function Preview({ input, model, onBack, onClose }: {
           <p className="text-muted-foreground">{t('analytical.guide')}</p>
         </div>
       </section>
-      <aside className="min-h-0 space-y-3 overflow-y-auto pr-2">
+      <aside className="min-h-0 space-y-3 overflow-y-auto p-3">
         <LayerToggles view={view} change={change} context={!!input.toScene} />
         {warnings.map(text => <output key={text} className="block">{text}</output>)}
         <Inspector model={model} view={view} change={change} locate={fresh && input.selectWall
@@ -206,7 +206,7 @@ export function Preview({ input, model, onBack, onClose }: {
         </details>
       </aside>
     </div>
-    <footer className="flex flex-wrap items-center gap-2 border-t pt-3">
+    <footer className="flex flex-wrap items-center gap-2 border-t p-2">
       <Button size="sm" variant="ghost" type="button" onClick={onClose}>{t('analytical.close')}</Button>
       <Button size="sm" variant="outline" type="button" onClick={onBack}>{t('analytical.retry')}</Button>
       {fresh ? <p className="min-w-36 flex-1 text-muted-foreground">{t('analytical.exportScope')}</p>

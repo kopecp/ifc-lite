@@ -26,7 +26,7 @@ import { createPortal } from 'react-dom';
  * Other tools do nothing here.
  */
 
-import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useViewerStore } from '@/store';
 import { toGlobalIdFromModels } from '@/store/globalId';
 import type { ModelLayout } from '@/store/slices/authoringSessionSidebar';
@@ -56,6 +56,11 @@ import { PlanGridBayLayer } from './PlanGridBayLayer';
 import { PlanGridFields } from './PlanGridFields';
 import { PlanReferenceLayer, usePlanReferences } from './PlanReferenceLayer';
 import { CutLayer, GhostLayer, GridLayer, HighlightLayer, SnapLayer, toScreen } from './PlanLayers';
+import { useWallReviewWorkspace, closeWallReview } from '@/lib/sustainability/wall-review-workspace';
+import { reviewProjection } from './plan-review-surface';
+import { lazyChunk } from '@/lib/lazy-chunk';
+
+const WallReviewPanel = lazyChunk(() => import('../sustainability/WallReviewPanel'));
 
 /** A press that moves further than this (px) is a drag, not a click. */
 const CLICK_SLOP_PX = 4;
@@ -105,6 +110,7 @@ function usePlanFrame(): { plane: Workplane | null; axes: WallAxis[] } {
 /** `hidden`: kept mounted behind 3D, so no cut is requested until it shows (#9296). */
 export function PlanView({ layout, headerHost, hidden = false }: { layout: ModelLayout; headerHost?: HTMLElement | null; hidden?: boolean }) {
   const { t } = useTranslation();
+  const review = useWallReviewWorkspace();
   const session = useViewerStore((s) => s.session);
   const models = useViewerStore((s) => s.models);
   const selectedIds = useViewerStore((s) => s.selectedEntityIds);
@@ -289,7 +295,8 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
   return (
     <section data-plan-view data-plan-cut-ms={cut.ms === null ? undefined : Math.round(cut.ms)} aria-label={t('modelWorkspace.plan.title')} className="flex h-full w-full flex-col bg-background">
       {headerHost ? createPortal(header, headerHost) : header}
-      <div ref={hostRef} data-plan-focus-target tabIndex={-1} className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1">
+      <div ref={hostRef} data-plan-focus-target tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {!hidden && fit && references.projected.length > 0 && (
           <PlanReferenceLayer projected={references.projected} fit={fit} size={size} />
         )}
@@ -324,8 +331,8 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
             </>
           )}
         </svg>
-        {!hidden && <PlanGridFields />}
-        {!commandOnPlane && selectedGridAxes.length > 0 && <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded bg-background/90 px-2 py-1 text-2xs text-muted-foreground">
+        {!hidden && !review.open && <PlanGridFields />}
+        {!review.open && !commandOnPlane && selectedGridAxes.length > 0 && <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded bg-background/90 px-2 py-1 text-2xs text-muted-foreground">
           {t('planGrid.selectHint')}
         </p>}
         {!plane && (
@@ -333,6 +340,11 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
             {t('modelWorkspace.plan.noPlane')}
           </p>
         )}
+      </div>
+      {review.open && !hidden && <Suspense fallback={null}><WallReviewPanel key={review.generation} referenceId={review.referenceId}
+        manual={review.manual} onClose={closeWallReview} surface={{ svg: svgRef.current, size, panBy, refit,
+          projection: id => { const reference = references.projected.find(item => item.record.id === id);
+            return reference && fit ? reviewProjection(reference.corners, fit) : null; } }} /></Suspense>}
       </div>
     </section>
   );

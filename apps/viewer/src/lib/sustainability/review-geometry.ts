@@ -56,9 +56,14 @@ export function adjustWall(wall: Proposal, handle: Handle, delta: Point, size: S
 
 /** Four corners of the proposed wall footprint in source raster pixels. */
 export function outline(wall: DetectedWall, pixels: { width: number; height: number }, size: SheetSize): string {
+  return outlinePoints(wall, size).map(p => [p[0] * pixels.width, p[1] * pixels.height].join(',')).join(' ');
+}
+
+/** Normalized corners, usable on the calibrated main Plan without a second canvas. */
+export function outlinePoints(wall: DetectedWall, size: SheetSize): readonly Point[] {
   const length = wallLength(wall, size);
   const x = (wall.b[1] - wall.a[1]) * size.heightMetres * wall.thickness / (2 * length * size.widthMetres);
   const y = (wall.a[0] - wall.b[0]) * size.widthMetres * wall.thickness / (2 * length * size.heightMetres);
-  const offset = (p: Point, sign: number) => [(p[0] + sign * x) * pixels.width, (p[1] + sign * y) * pixels.height].join(',');
-  return [offset(wall.a, 1), offset(wall.b, 1), offset(wall.b, -1), offset(wall.a, -1)].join(' ');
+  const offset = (p: Point, sign: number): Point => [p[0] + sign * x, p[1] + sign * y];
+  return [offset(wall.a, 1), offset(wall.b, 1), offset(wall.b, -1), offset(wall.a, -1)];
 }

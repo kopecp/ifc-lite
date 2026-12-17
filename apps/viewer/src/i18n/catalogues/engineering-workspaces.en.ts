@@ -46,7 +46,7 @@ export const engineeringWorkspacesEn = {
   'engineering.sustainability.model': 'Trace walls, slabs, roofs and openings using the existing plan and 3D tools. Make rooms supports drawn outlines, picking enclosed wall regions and Auto. Review the room heights and envelopes.',
   'engineering.sustainability.saveReference': 'To retain a placed PDF with the model, use Save into model in the reference library. Choose Image for a raster annotation and export IFCZIP with its texture, or PDF vectors for supported drawing geometry. Keep the original PDF separately; placing a workspace reference alone does not embed it in an IFC.',
   'engineering.sustainability.export': 'Open Analytical model to preview zones from wall axes or IfcSpace rooms. Check shared boundaries and openings before saving gbXML or HBJSON. The separate Energy export also offers Dragonfly DFJSON for supported rooms.',
-  'engineering.sustainability.recognition': 'After Place reference, choose Detect walls. Check the outlines and dashed axes, adjust thickness in centimetres and accept the walls you want on this floor. Use Undo to remove the whole batch. Oblique walls, doors and windows need manual work.',
+  'engineering.sustainability.recognition': 'After Place reference, choose Detect walls. Review the CAD paths or scanned drawing in Plan. Check the outlines and dashed axes, adjust thickness in centimetres and accept the walls you want on this floor. Use Undo to remove the whole batch. Oblique walls, doors and windows need manual work.',
   'engineering.sustainability.collaboration': 'Model editing follows the collaboration role. The existing PDF reference tool is currently unavailable inside a shared room.',
   'engineering.cfd.models': 'Source models',
   'engineering.cfd.shell': 'External shell',
@@ -55,5 +55,5 @@ export const engineeringWorkspacesEn = {
   'engineering.cfd.description': 'Load and position source models for an external building envelope.',
   'engineering.cfd.status': 'Preview a simplified obstacle shell before exporting STL in metres.',
   'engineering.cfd.guidance': 'Use the hierarchy to inspect architecture, structure, facade and surroundings. Reposition models to check alignment. IFC and GLB export preserve source geometry; they do not produce a sealed CFD envelope.',
-  'engineering.cfd.next': 'Choose External shell, select models and set the cell size and closing radius in metres. Inspect courtyards, narrow passages and the edge report. Verify self-intersections and create the flow mesh in your downstream tool.',
+  'engineering.cfd.next': 'Choose External shell, select models and set the simplification and gap tolerances in metres. Inspect courtyards, narrow passages and the edge report. Verify self-intersections and create the flow mesh in your downstream tool.',
 } as const;

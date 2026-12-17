@@ -100,7 +100,7 @@ export function detectVectorWalls(input: VectorInput) {
       groups.set(key, group);
     };
     let start: Point | undefined, previous: Point | undefined;
-    function close() { if (start && previous) emit(previous, start); previous = start; }
+    const close = () => { if (start && previous) emit(previous, start); previous = start; };
     for (let i = 0; i < ops.length;) {
       if (edges >= MAX_EDGES) { truncated = true; break; }
       const op = ops[i++];

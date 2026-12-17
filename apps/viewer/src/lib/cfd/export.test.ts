@@ -9,10 +9,9 @@ import type { CfdResult } from './types';
 function tetrahedron(): CfdResult {
   return { version: 1, positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
     indices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3], origin: [500000, 6000000, 100],
-    diagnostics: { units: 'm', axes: 'IFC Z-up', cellSize: .1, closingRadius: 0, inputTriangles: 4,
+    diagnostics: { units: 'm', axes: 'IFC Z-up', algorithm: 'planar-envelope', detailTolerance: .05, gapTolerance: .1, inputTriangles: 4,
       outputTriangles: 4, outputVertices: 4, boundaryEdges: 0, nonManifoldEdges: 0, orientationErrors: 0,
-      watertight: true, components: 1, volume: 1 / 6, area: 2, gridCells: 1000, gridShape: [10, 10, 10],
-      filledInteriorCells: 1, selfIntersections: 'not_checked', warnings: [] } };
+      watertight: true, components: 1, volume: 1 / 6, area: 2, sectionCount: 1, sourcePlanes: 4, provenInteriorTriangles: 0, excludedTriangles: 0, excludedClasses: {}, reconstructedFaces: 4, selfIntersections: 'not_checked', warnings: [] } };
 }
 
 it('exports closed tetrahedron as binary STL with metric local coordinates and unit normals', () => {
@@ -32,4 +31,7 @@ it('refuses a failed shell and invalid triangles instead of exporting partial by
   assert.throws(() => cfdStl(invalid), /validation/);
   assert.throws(() => cfdStl({ ...tetrahedron(), indices: [0, 0, 0] }), /Degenerate/);
   assert.throws(() => cfdStl({ ...tetrahedron(), indices: [0, 1, 50] }), /Invalid/);
+  const rounded = tetrahedron();
+  rounded.positions[0] = 1 - 1e-10;
+  assert.throws(() => cfdStl(rounded), /Degenerate/, 'two vertices coincide at STL precision');
 });

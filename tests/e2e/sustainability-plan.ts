@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 // Use the viewer's own PDF writer. At the calibration below, one page point
 // is 2 cm on the floor, so the 10 pt strokes represent 20 cm walls.
-function floorPlan(raster: boolean) {
+function floorPlan(raster: boolean, mixed = false) {
   const { jsPDF } = createRequire(new URL('../../apps/viewer/package.json', import.meta.url))('jspdf');
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: [600, 400] });
   if (raster) {
@@ -18,6 +18,12 @@ function floorPlan(raster: boolean) {
       data.fill(shade, (600 * y + x) * 4, (600 * y + x) * 4 + 3);
     }
     pdf.addImage({ data, width: 600, height: 400 }, 'RGBA', 0, 0, 600, 400);
+    if (mixed) {
+      // Raster plan plus a thin CAD guide and embedded annotation exercises
+      // mixed-page recognition; the guide is too thin to become a wall.
+      pdf.setLineWidth(0.5); pdf.line(30, 30, 570, 30);
+      pdf.setFontSize(8); pdf.text('gr. 24 cm', 250, 76);
+    }
   } else {
     pdf.setLineWidth(10);
     pdf.rect(80, 60, 440, 280);
@@ -27,7 +33,7 @@ function floorPlan(raster: boolean) {
   return { name: 'rectangle.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf.output('arraybuffer')) };
 }
 
-export async function reviewPlan(page: Page, raster: boolean) {
+export async function reviewPlan(page: Page, raster: boolean, mixed = false) {
   await page.setViewportSize({ width: 1550, height: 980 });
   await page.goto('/');
   const tab = page.getByRole('tab', { name: 'Sustainability', exact: true });
@@ -36,7 +42,7 @@ export async function reviewPlan(page: Page, raster: boolean) {
   await command('file:new-blank').click();
   await expect(page.getByRole('button', { name: 'PDF on level', exact: true })).toBeEnabled({ timeout: 30000 });
   await command('model:pdf-reference').click();
-  await page.getByLabel('Upload appearance source').setInputFiles(floorPlan(raster));
+  await page.getByLabel('Upload appearance source').setInputFiles(floorPlan(raster, mixed));
   const preview = page.getByRole('button', { name: 'Choose calibration landmarks on page' }).locator('img');
   await preview.scrollIntoViewIfNeeded();
   const box = await preview.boundingBox();
@@ -49,5 +55,5 @@ export async function reviewPlan(page: Page, raster: boolean) {
   await page.getByRole('button', { name: 'Place reference', exact: true }).click();
   if (raster) await command('model:detect-walls').click();
   else await page.getByRole('button', { name: 'Detect walls', exact: true }).last().click();
-  return page.getByRole('dialog', { name: 'Review wall proposals' });
+  return page.getByRole('region', { name: 'Review wall proposals' });
 }

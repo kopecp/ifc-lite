@@ -15,7 +15,6 @@ import { resolve as t } from '@/i18n/registry';
 import type { CfdOptions, CfdSource } from './types';
 
 export interface CfdInput { source: CfdSource; current(state: ViewerState): boolean }
-const MAX_TRIANGLES = 250_000;
 const turn = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 /** Use the existing export collector, including placed GPU instances/readback.
@@ -34,10 +33,17 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
     && next.selectedStoreys === state.selectedStoreys
     && next.classFilter === state.classFilter && next.structuralViewMode === state.structuralViewMode
     && next.lensHiddenIds === state.lensHiddenIds
-    && [...models].every(([id, model]) => next.models.get(id) === model);
+    && [...models].every(([id, model]) => {
+      // Writing the local cache replaces the model record in the background.
+      // Compare the geometry, identity and visibility used by the collector.
+      const active = next.models.get(id);
+      return active?.geometryResult === model.geometryResult && active?.ifcDataStore === model.ifcDataStore
+        && active?.idOffset === model.idOffset && active?.visible === model.visible;
+    });
   const checkpoint = () => { signal.throwIfAborted(); if (!current(useViewerStore.getState())) throw new Error(t('cfd.stale')); };
   const source: CfdSource = { version: 1, positions: [], indices: [], origin: [0, 0, 0],
-    cellSize: options.cellSize, closingRadius: options.closingRadius, sources: [] };
+    detailTolerance: options.detailTolerance, gapTolerance: options.gapTolerance,
+    preserveCourtyards: options.preserveCourtyards, parts: [], sources: [] };
   const retyped = retypedClasses(state);
   await withReleasedExportGeometry(async context => {
     for (const [id, model] of models) {
@@ -58,8 +64,8 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
         if (options.visibleOnly && (!isMeshTypeVisible(mesh, state.typeVisibility, state.structuralViewMode, retyped)
           || visibility?.hiddenGlobalIds.has(mesh.expressId)
           || (visibility?.isolatedGlobalIds != null && !visibility.isolatedGlobalIds.has(mesh.expressId)))) continue;
-        if (source.indices.length + mesh.indices.length > MAX_TRIANGLES * 3
-          || source.positions.length + mesh.positions.length > 2_250_000) throw new Error(t('cfd.tooManyTriangles', { n: MAX_TRIANGLES }));
+        source.parts.push({ firstTriangle: source.indices.length / 3, triangleCount: mesh.indices.length / 3,
+          ifcType: mesh.ifcType ?? 'IfcBuildingElementProxy' });
         const offset = source.positions.length / 3;
         for (let i = 0; i < mesh.positions.length; i += 3) {
           source.positions.push(mesh.positions[i] + (mesh.origin?.[0] ?? 0),

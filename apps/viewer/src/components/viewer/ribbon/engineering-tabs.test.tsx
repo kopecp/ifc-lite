@@ -16,6 +16,8 @@ import { rasterRecipe } from '@/lib/appearance/pdf/raster-recipe';
 import { calibratePdfAppearance, pdfLandmarkAt } from '@/lib/appearance/pdf/calibration';
 import { DEFAULT_APPEARANCE_SETTINGS, appearanceMapping } from '@/lib/appearance/settings';
 import { StoreyManager } from '../model/storeys/StoreyManager';
+import { EngineeringWorkspace } from '../engineering/EngineeringWorkspace';
+import { closeEngineeringPane } from '@/lib/sustainability/engineering-pane';
 import { RibbonToolbar } from './RibbonToolbar';
 
 const initialState = useViewerStore.getState();
@@ -57,6 +59,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  closeEngineeringPane();
   useViewerStore.getState().exitModelWorkspace();
   useViewerStore.setState(initialState, true);
   resetFeaturesForTest();
@@ -151,18 +154,23 @@ describe('Sustainability manual workflow', () => {
   });
 
   it('guides users to place a calibrated drawing before trying wall detection', async () => {
-    const ui = render(<RibbonToolbar />);
+    const { PlanView } = await import('../plan/PlanView');
+    const { closeWallReview } = await import('@/lib/sustainability/wall-review-workspace');
+    const ui = render(<><RibbonToolbar /><PlanView layout="plan" /></>);
     await openTab(ui, 'Sustainability');
     click(button(ui, 'model:detect-walls'));
-    await until(() => Boolean(document.querySelector('[role="dialog"]')?.textContent?.includes('Place reference')));
-    assert.equal(useViewerStore.getState().session, null);
+    await until(() => Boolean(ui.querySelector('[data-wall-review]')?.textContent?.includes('Place reference')));
+    assert.equal(document.querySelectorAll('[role="dialog"]').length, 0);
+    assert.equal(useViewerStore.getState().session?.modelId, MODEL_ID);
+    act(() => closeWallReview());
   });
 
   it('describes the wall review and the separate PDF embedding step', async () => {
-    const ui = render(<RibbonToolbar />);
+    const ui = render(<EngineeringWorkspace><RibbonToolbar /></EngineeringWorkspace>);
     await openTab(ui, 'Sustainability');
     click(button(ui, 'sustainability:workflow'));
-    const dialog = document.querySelector('[role="dialog"]');
+    assert.equal(document.querySelectorAll('[role="dialog"]').length, 0);
+    const dialog = ui.querySelector('[data-engineering-pane]');
     assert.ok(dialog);
     assert.match(dialog.textContent ?? '', /Detect walls/);
     assert.match(dialog.textContent ?? '', /dashed axes/);
@@ -185,14 +193,15 @@ describe('Sustainability manual workflow', () => {
 describe('CFD source preparation', () => {
   it('opens the real hierarchy and distinguishes source export from the CFD shell preview', async () => {
     useViewerStore.getState().setLeftPanelCollapsed(true);
-    const ui = render(<RibbonToolbar />);
+    const ui = render(<EngineeringWorkspace><RibbonToolbar /></EngineeringWorkspace>);
     await openTab(ui, 'CFD');
     click(button(ui, 'panel:tree'));
     assert.equal(useViewerStore.getState().leftPanelCollapsed, false);
     assert.ok(button(ui, 'cfd:shell'));
     assert.ok(ui.querySelector('[data-export-command="glb"]'));
     click(button(ui, 'cfd:workflow'));
-    const dialog = document.querySelector('[role="dialog"]');
+    assert.equal(document.querySelectorAll('[role="dialog"]').length, 0);
+    const dialog = ui.querySelector('[data-engineering-pane]');
     assert.ok(dialog);
     assert.match(dialog.textContent ?? '', /do not produce a sealed CFD envelope/);
   });

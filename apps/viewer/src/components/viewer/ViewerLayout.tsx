@@ -1,6 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { EngineeringWorkspace } from './engineering/EngineeringWorkspace';
 import { PersistentToolHosts } from './PersistentToolHosts';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels';
@@ -321,8 +322,7 @@ export function ViewerLayout() {
                         (#1201) snap to THIS region, not the whole window, so a
                         dock never hides under the toolbar (its own close control
                         with it) or over the hierarchy / sidebar (#1245). */}
-                    <div data-floating-snap-bounds className="h-full w-full overflow-hidden relative flex">
-                      {/* Model workspace (#6232): its tool rail, then the Plan ‖ 3D split. */}
+                    <EngineeringWorkspace>
                       <ModelToolRailHost />
                       <ModelWorkspaceSplit>
                       {sideBySideDrawing ? (
@@ -351,7 +351,7 @@ export function ViewerLayout() {
                         <ViewportContainer />
                       )}
                       </ModelWorkspaceSplit>
-                    </div>
+                    </EngineeringWorkspace>
                   </Panel>
                 </PanelGroup>
               </div>

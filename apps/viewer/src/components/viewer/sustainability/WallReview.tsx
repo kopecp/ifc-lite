@@ -14,6 +14,7 @@ import { readPlanText, type PlanText } from '@/lib/sustainability/plan-text';
 import { WallOverlay } from './WallOverlay';
 import { WallLayers } from './WallLayers';
 import { WallTools } from './WallTools';
+import type { PlanReviewSurface } from '../plan/plan-review-surface';
 
 const field = 'h-8 w-20 rounded border bg-background px-2 tabular-nums invalid:border-destructive';
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -24,11 +25,12 @@ function initialize(analysis: PlanAnalysis) {
   }; }
   return { state: { walls: analysis.proposals.map(identify), selected: [] }, settings: initialReviewSettings, restored: false, error: '' };
 }
-export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onClose: () => void }) {
+export function WallReview({ analysis, onClose, surface, manual = false }: { analysis: PlanAnalysis; onClose: () => void; surface: PlanReviewSurface; manual?: boolean }) {
   const { t } = useTranslation(), { target, canvas, proposals, truncated, metresPerPixel } = analysis;
   const [initial] = useState(() => initialize(analysis));
   const [history, setHistory] = useState<EditorHistory>({ present: initial.state, past: [], future: [] });
-  const [settings, setSettings] = useState(initial.settings), [tool, setTool] = useState<Tool>('select');
+  const [settings, setSettings] = useState(initial.settings), [tool, setTool] = useState<Tool>(manual ? 'draw' : 'select');
+  const [resetToken, setResetToken] = useState(0);
   const [failure, setFailure] = useState(initial.error), [badWidth, setBadWidth] = useState(false);
   const [height, setHeight] = useState(String(settings.height ?? target.wallHeight));
   const [labels, setLabels] = useState<readonly PlanText[]>([]), [pickedLabel, setPickedLabel] = useState<PlanText>();
@@ -55,7 +57,7 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
     setFailure(''); setHistory(updated); persist(updated);
   }
   function changeSettings(patch: Partial<ReviewSettings>) { const next = { ...settings, ...patch }; setSettings(next); persist(history, next); }
-  function travel(type: 'undo' | 'redo') { const next = editorReducer(history, { type }); setHistory(next); setFailure(''); setBadWidth(false); persist(next); }
+  function travel(type: 'undo' | 'redo') { const next = editorReducer(history, { type }); setHistory(next); setResetToken(n => n + 1); setFailure(''); setBadWidth(false); persist(next); }
   function select(id: string, additive: boolean) {
     const ids = id ? additive ? selected.includes(id) ? selected.filter(value => value !== id) : [...selected, id] : [id] : [];
     const next = editorReducer(history, { type: 'select', ids }); setHistory(next); setBadWidth(false); persist(next);
@@ -122,21 +124,31 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
     if (match) select(match.id, false);
   }
   return <fieldset aria-label={t('wallReview.title')} onKeyDownCapture={keyboard} className="min-w-0 space-y-2">
-    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-muted-foreground">{t('wallReview.size', {
+    <div className="flex flex-wrap items-center justify-between gap-2"><details><summary className="cursor-pointer text-muted-foreground">{t('wallReview.sheetInfo')}</summary><p className="text-muted-foreground">{t('wallReview.size', {
       w: target.widthMetres.toFixed(2), h: target.heightMetres.toFixed(2), mm: (metresPerPixel * 1000).toFixed(1), id: String(target.storeyId),
-    })}</p>{initial.restored && <output>{t('wallReview.restored')}</output>}</div>
+    })}</p></details>{initial.restored && <output>{t('wallReview.restored')}</output>}
+      {analysis.method && <output data-wall-recognition-method={analysis.method}>{t(`wallReview.method.${analysis.method}`)}</output>}</div>
     {truncated && <p role="alert">{t('wallReview.truncated')}</p>}
     {analysis.warnings?.map((warning, index) => <p role="alert" key={index}>{warning}</p>)}
     <WallTools tool={tool} onTool={setTool} settings={settings} onSettings={changeSettings} selected={selected.length}
       undo={history.past.length > 0} redo={history.future.length > 0} onUndo={() => travel('undo')} onRedo={() => travel('redo')}
       onDelete={remove} onMerge={merge} onSplit={() => split()} />
-    <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="min-w-0 space-y-3">
       <WallOverlay canvas={canvas} size={target} walls={walls} selected={selected} tool={tool} thickness={settings.thickness}
+        surface={surface} referenceId={target.reference.id} resetToken={resetToken} onWidth={width} onNewWidth={thickness => changeSettings({ thickness })}
         snap={settings.snap} ortho={settings.ortho} labels={settings.showText ? labels : []} onSelect={select} onEdit={apply} onAdd={add} onSplit={split} onLabel={pick} />
-      <aside className="max-h-[70dvh] space-y-3 overflow-y-auto pr-1">
+      <aside className="space-y-3">
         <div className="flex items-center justify-between"><strong>{t('wallReview.selection', { n: selected.length, total: walls.length })}</strong>
           <Button size="sm" variant="ghost" onClick={() => { const next = editorReducer(history, { type: 'select', ids: selected.length === walls.length ? [] : walls.map(w => w.id) }); setHistory(next); persist(next); }}>
             {selected.length === walls.length && walls.length ? t('wallReview.clear') : t('wallReview.selectAll')}</Button></div>
+        {current && <div className="space-y-2 rounded border p-2">
+          <strong>{t('wallReview.editingCount', { n: editing.length })}</strong>
+          <label className="flex items-center justify-between">{t('wallReview.thickness')}
+            <input className={field} type="number" step={1} min={1} max={2000} required value={badWidth ? '' : Math.round(current.thickness * 10000) / 100}
+              onChange={event => { setBadWidth(!event.target.validity.valid); if (event.target.validity.valid) width(event.target.valueAsNumber / 100); }} /></label>
+          {editing.some(wall => wall.thickness !== current.thickness) && <p>{t('wallReview.mixedWidths')}</p>}
+          <WallLayers key={current.id + JSON.stringify(current.layers)} layers={current.layers} thickness={current.thickness} onApply={layers} />
+        </div>}
         {!walls.length && <p>{t('wallReview.none')}</p>}
         <ul className="max-h-[21dvh] divide-y overflow-y-auto rounded border">
           {walls.map((wall, index) => <li key={wall.id} className={`flex items-center gap-2 px-2 ${selected.includes(wall.id) ? 'bg-accent' : ''}`}>
@@ -148,14 +160,6 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
               <span>{t('wallReview.metrics', { length: wallLength(wall, target).toFixed(2), width: Math.round(wall.thickness * 10000) / 100 })}</span>
             </button></li>)}
         </ul>
-        {current && <div className="space-y-2 rounded border p-2">
-          <strong>{t('wallReview.editingCount', { n: editing.length })}</strong>
-          <label className="flex items-center justify-between">{t('wallReview.thickness')}
-            <input className={field} type="number" step={1} min={1} max={2000} required value={badWidth ? '' : Math.round(current.thickness * 10000) / 100}
-              onChange={event => { setBadWidth(!event.target.validity.valid); if (event.target.validity.valid) width(event.target.valueAsNumber / 100); }} /></label>
-          {editing.some(wall => wall.thickness !== current.thickness) && <p>{t('wallReview.mixedWidths')}</p>}
-          <WallLayers key={current.id + JSON.stringify(current.layers)} layers={current.layers} thickness={current.thickness} onApply={layers} />
-        </div>}
         <label className="flex items-center justify-between">{t('wallReview.height')}
           <input type="number" className={field} min={0.01} max={1000} step={0.01} value={height} required onChange={event => {
             setHeight(event.target.value); if (event.target.validity.valid) changeSettings({ height: event.target.valueAsNumber });
@@ -176,11 +180,10 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
       </aside>
     </div>
     {failure && <p role="alert" className="text-destructive">{failure}</p>}
-    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-2">
-      <span className="mr-auto text-muted-foreground">{t('wallReview.draftHint')}</span>
-      <Button variant="ghost" onClick={onClose}>{t('wallReview.closeDraft')}</Button>
-      <Button variant="outline" disabled={!editing.length || !valid} onClick={() => accept(editing)}>{t('wallReview.create', { n: editing.length })}</Button>
-      <Button disabled={!included.length || !valid} onClick={() => accept(included)}>{t('wallReview.acceptIncluded', { n: included.length })}</Button>
+    <p className="text-muted-foreground">{t('wallReview.draftHint')}</p>
+    <div className="bottom-0 flex flex-wrap items-center justify-end gap-1 border-t bg-background py-2 [@media(min-height:620px)]:sticky">
+      <Button size="sm" variant="outline" disabled={!editing.length || !valid} onClick={() => accept(editing)}>{t('wallReview.create', { n: editing.length })}</Button>
+      <Button size="sm" disabled={!included.length || !valid} onClick={() => accept(included)}>{t('wallReview.acceptIncluded', { n: included.length })}</Button>
     </div>
   </fieldset>;
 }

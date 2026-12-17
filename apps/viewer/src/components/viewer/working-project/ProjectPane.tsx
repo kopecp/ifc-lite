@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
-import { DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EngineeringPane } from '../engineering/EngineeringPane';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { useDialogs } from '@/components/ui/confirm-dialog';
@@ -16,7 +16,7 @@ interface Picker { showDirectoryPicker?(options: { mode: 'readwrite' }): Promise
 const picker: Picker = window as Window & Picker;
 const folder = async () => new Repository(new Folder(await picker.showDirectoryPicker!({ mode: 'readwrite' })));
 
-export default function ProjectDialog({ load, onClose }: { load: Loader; onClose: () => void }) {
+export default function ProjectPane({ load, onClose }: { load: Loader; onClose: () => void }) {
   const { t } = useTranslation();
   const { confirmDialog } = useDialogs();
   const models = useViewerStore(s => s.models);
@@ -74,9 +74,7 @@ export default function ProjectDialog({ load, onClose }: { load: Loader; onClose
         }} />
     </label>;
   }
-  return <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-2xl">
-    <DialogHeader><DialogTitle>{t('project.title')}</DialogTitle>
-      <DialogDescription>{t('project.description')}</DialogDescription></DialogHeader>
+  return <EngineeringPane title={t('project.title')} description={t('project.description')} busy={busy}>
     <fieldset disabled={busy || blocked} className="min-w-0 space-y-4 text-sm">
       {picker.showDirectoryPicker && <section>
         <h3 className="mb-2 font-semibold">{t('project.folder')}</h3>
@@ -89,7 +87,7 @@ export default function ProjectDialog({ load, onClose }: { load: Loader; onClose
       </section>}
       <section>
         <h3 className="mb-2 font-semibold">{t('project.portable')}</h3>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => run(portable)} disabled={!entries.length}>{t('project.archive')}</Button>
           {input(t('project.import'))}
         </div>
@@ -100,7 +98,7 @@ export default function ProjectDialog({ load, onClose }: { load: Loader; onClose
           size: (entries.reduce((sum, m) => sum + (m.sourceFile?.size ?? 0), 0) / 1048576).toFixed(1) })}</p>
         {entries.map((model, i) => <label key={model.id} className="flex items-center justify-between gap-3 border-b py-2">
           <span className="truncate">{model.name}</span>
-          <select className="h-8 rounded border bg-background px-2 text-xs" disabled={!i} value={model.projectAccess ?? 'owned'}
+          <select className="h-8 max-w-[55%] rounded border bg-background px-2 text-xs" disabled={!i} value={model.projectAccess ?? 'owned'}
             onChange={event => changeAccess(model.id, event.target.value)}>
             <option value="owned">{t('project.owned')}</option><option value="linked">{t('project.linked')}</option>
             <option value="copy">{t('project.copy')}</option>
@@ -109,7 +107,7 @@ export default function ProjectDialog({ load, onClose }: { load: Loader; onClose
       </section>}
       {!!missing.length && <section>
         <h3 className="mb-2 font-semibold">{t('project.missing')}</h3>
-        {missing.map(item => <div key={item.id} className="flex items-center gap-2 py-1">
+        {missing.map(item => <div key={item.id} className="flex flex-wrap items-center gap-2 py-1">
           <span className="flex-1 truncate">{item.filename} · {item.source.slice(0, 10)}</span>
           {input(t('project.relink'), item)}{input(t('project.update'), item, true)}
         </div>)}
@@ -119,5 +117,5 @@ export default function ProjectDialog({ load, onClose }: { load: Loader; onClose
     {busy && <output>{t('project.busy')}</output>}
     {blocked && !busy && <p>{t('project.pending')}</p>}
     {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
-  </DialogContent>;
+  </EngineeringPane>;
 }

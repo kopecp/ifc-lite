@@ -5,20 +5,22 @@ export interface CfdMesh { positions: number[]; indices: number[] }
 export interface CfdSource extends CfdMesh {
   version: 1;
   origin: [number, number, number];
-  cellSize: number;
-  closingRadius: number;
+  detailTolerance: number;
+  gapTolerance: number;
+  preserveCourtyards: boolean;
+  parts: { firstTriangle: number; triangleCount: number; ifcType: string }[];
   sources: { id: string; name: string; triangles: number; mutationRevision: number;
     placement: { translation: readonly number[]; rotation: { angle: number; pivot: readonly number[] } } }[];
 }
 export interface CfdDiagnostics {
-  units: 'm'; axes: 'IFC Z-up'; cellSize: number; closingRadius: number;
+  units: 'm'; axes: 'IFC Z-up'; algorithm: 'planar-envelope'; detailTolerance: number; gapTolerance: number;
   inputTriangles: number; outputTriangles: number; outputVertices: number;
   boundaryEdges: number; nonManifoldEdges: number; orientationErrors: number;
   watertight: boolean; components: number; volume: number; area: number;
-  gridCells: number; gridShape: number[]; filledInteriorCells: number;
+  sectionCount: number; sourcePlanes: number; provenInteriorTriangles: number; excludedTriangles: number; excludedClasses: Record<string, number>; reconstructedFaces: number;
   selfIntersections: 'not_checked'; warnings: string[];
 }
 export interface CfdResult extends CfdMesh {
   version: 1; origin: [number, number, number]; diagnostics: CfdDiagnostics;
 }
-export interface CfdOptions { modelIds: string[]; visibleOnly: boolean; cellSize: number; closingRadius: number }
+export interface CfdOptions { modelIds: string[]; visibleOnly: boolean; detailTolerance: number; gapTolerance: number; preserveCourtyards: boolean }
