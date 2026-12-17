@@ -12,7 +12,7 @@ Run this checkout on Windows with its pinned pnpm and Git Bash.
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('setup', 'dev', 'build', 'typecheck', 'test', 'collab')]
+    [ValidateSet('setup', 'dev', 'build', 'typecheck', 'test', 'collab', 'setup-analysis', 'analysis')]
     [string] $Mode = 'dev',
     [string] $WasmVersion = '',
     [ValidateRange(1024, 65535)]
@@ -37,6 +37,21 @@ function Invoke-ProjectPnpm {
 
 Push-Location $repoRoot
 try {
+    if ($Mode -eq 'setup-analysis') {
+        & "$PSScriptRoot\setup-analysis.ps1"
+        return
+    }
+    if ($Mode -eq 'analysis') {
+        $python = '.venv-sustainability\Scripts\python.exe'
+        if (-not (Test-Path -LiteralPath $python)) { throw 'Run -Mode setup-analysis first.' }
+        $previousViewerPort = $env:IFC_LITE_VIEWER_PORT
+        try {
+            $env:IFC_LITE_VIEWER_PORT = "$Port"
+            & $python tools/sustainability/server.py
+            if ($LASTEXITCODE -ne 0) { throw 'Analysis server stopped.' }
+        } finally { $env:IFC_LITE_VIEWER_PORT = $previousViewerPort }
+        return
+    }
     if (-not (Test-Path -LiteralPath $BashPath -PathType Leaf)) {
         throw 'Install Git for Windows, or pass -BashPath with the path to bash.exe.'
     }

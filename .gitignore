@@ -243,3 +243,7 @@ packages/mcp/release-out/
 
 # Ref src extracted by packages/lca/scripts/sample-names-baseline.mjs
 packages/lca/.baseline-src-*/
+/.venv-*/
+/.local-analysis/
+/.local-plan-ai/
+__pycache__/

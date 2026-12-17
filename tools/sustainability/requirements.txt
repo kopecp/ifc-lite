@@ -1,0 +1,8 @@
+# Windows/Python 3.12. Last-generation topologic_core wheel stack (no conda).
+topologicpy==0.9.40
+topologic_core==8.0.4
+shapely==2.1.2
+lxml==6.0.2
+rapidocr-onnxruntime==1.4.4
+numpy==2.2.6
+honeybee-core==1.64.93
