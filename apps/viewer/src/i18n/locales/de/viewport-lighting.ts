@@ -13,6 +13,7 @@ export const viewportLightingDe = {
   "viewportLighting.container.emptyState.webgpuBanner.hideTroubleshooting": "Fehlerbehebung ausblenden",
   "viewportLighting.container.emptyState.webgpuBanner.showTroubleshooting": "Fehlerbehebung anzeigen",
   "viewportLighting.container.emptyState.heading": "Modell öffnen",
+  "viewportLighting.container.emptyState.poweredBy": "Auf Basis von {product}",
   "viewportLighting.container.emptyState.lead.returning": "Eine Datei vom Computer wählen oder an der letzten Stelle weiterarbeiten.",
   "viewportLighting.container.emptyState.lead.firstVisit": "Das Beispielgebäude erkunden. Eine Wand auswählen, um ihre Eigenschaften zu sehen.",
   "viewportLighting.container.emptyState.hostOpens.heading": "Kein Modell geöffnet",

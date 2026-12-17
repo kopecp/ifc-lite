@@ -15,6 +15,7 @@ export const pack38En = {
   'viewportLighting.container.emptyState.webgpuBanner.hideTroubleshooting': 'Hide Troubleshooting',
   'viewportLighting.container.emptyState.webgpuBanner.showTroubleshooting': 'Show Troubleshooting',
   'viewportLighting.container.emptyState.heading': 'Open a model',
+  'viewportLighting.container.emptyState.poweredBy': 'Powered by {product}',
   'viewportLighting.container.emptyState.lead.returning': 'Pick a file from your computer, or continue where you left off.',
   'viewportLighting.container.emptyState.lead.firstVisit': 'Try the sample building. Select a wall to see its properties.',
   'viewportLighting.container.emptyState.hostOpens.heading': 'No model open',

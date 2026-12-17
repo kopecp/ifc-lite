@@ -13,6 +13,7 @@ export const viewportLightingRu = {
   "viewportLighting.container.emptyState.webgpuBanner.hideTroubleshooting": "Скрыть раздел Устранение неполадок",
   "viewportLighting.container.emptyState.webgpuBanner.showTroubleshooting": "Показать раздел Устранение неполадок",
   "viewportLighting.container.emptyState.heading": "Откройте модель",
+  "viewportLighting.container.emptyState.poweredBy": "На базе {product}",
   "viewportLighting.container.emptyState.lead.returning": "Выберите файл на компьютере или продолжите с того места, где остановились.",
   "viewportLighting.container.emptyState.lead.firstVisit": "Изучите пример здания. Выберите стену, чтобы увидеть её свойства.",
   "viewportLighting.container.emptyState.hostOpens.heading": "Модель не открыта",

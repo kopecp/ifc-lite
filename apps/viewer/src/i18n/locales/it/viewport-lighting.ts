@@ -13,6 +13,7 @@ export const viewportLightingIt = {
   "viewportLighting.container.emptyState.webgpuBanner.hideTroubleshooting": "Nascondi la risoluzione dei problemi",
   "viewportLighting.container.emptyState.webgpuBanner.showTroubleshooting": "Mostra la risoluzione dei problemi",
   "viewportLighting.container.emptyState.heading": "Apri un modello",
+  "viewportLighting.container.emptyState.poweredBy": "Basato su {product}",
   "viewportLighting.container.emptyState.lead.returning": "Scegli un file dal tuo computer, oppure riprendi da dove avevi lasciato.",
   "viewportLighting.container.emptyState.lead.firstVisit": "Esplora l’edificio di esempio. Seleziona una parete per vederne le proprietà.",
   "viewportLighting.container.emptyState.hostOpens.heading": "Nessun modello aperto",

@@ -24,14 +24,22 @@ export function BrandMark({ className }: { className?: string }) {
   );
 }
 
-/** The mark plus the name in the brand's wide lettering. Never uppercased.
- *  The mark is 24 px tall: smaller, its red roof shrinks below 5 px and the
- *  view loses its one red. */
+// Original vector artwork: https://en.wikipedia.org/wiki/File:Cundall_logo.svg
+const CUNDALL_LOGO = new URL('./cundall.svg', import.meta.url).href;
+const CUNDALL_NAME = 'Cundall';
+
+export function CundallLogo({ className }: { className?: string }) {
+  return (
+    <img src={CUNDALL_LOGO} alt={CUNDALL_NAME} width={704} height={100} draggable={false}
+      className={cn('h-auto select-none dark:brightness-0 dark:invert', className)} />
+  );
+}
+
+/** Keep the divider at the ribbon's original height. */
 export function BrandWordmark({ className }: { className?: string }) {
   return (
-    <span className={cn('inline-flex select-none items-center gap-1.5 text-sm leading-none text-foreground font-wide', className)}>
-      <BrandMark className="h-6 w-auto" />
-      {PRODUCT_NAME}
+    <span className={cn('inline-flex h-6 items-center', className)}>
+      <CundallLogo className="w-22" />
     </span>
   );
 }

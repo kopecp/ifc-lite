@@ -23,12 +23,13 @@
  */
 
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { useTranslation } from '@/i18n';
 import { YearOneFilm } from '@/components/promo/year-one-film/YearOneFilm';
 import { useRecentFiles } from '@/lib/recent-files';
 import { lazyChunk } from '@/lib/lazy-chunk';
 import { ViewportWelcomeCard, type ViewportWelcomeCardProps } from '../ViewportWelcomeCard';
 import { WelcomeFooterChips } from '../WelcomeFooterChips';
-import { BrandMark } from '../BrandMark';
+import { BrandMark, CundallLogo, PRODUCT_NAME } from '../BrandMark';
 import { msSinceLoadIntent, subscribeLoadIntent } from '@/lib/load-intent';
 import { whenQuiet } from './welcome-mark-schedule';
 
@@ -81,6 +82,7 @@ function useMarkMayStart(): boolean {
 }
 
 export function ViewportWelcome(props: Omit<ViewportWelcomeCardProps, 'recentFiles'>) {
+  const { t } = useTranslation();
   const recentFiles = useRecentFiles();
   const ref = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
@@ -95,9 +97,18 @@ export function ViewportWelcome(props: Omit<ViewportWelcomeCardProps, 'recentFil
   }, []);
 
   return (
-    <div ref={ref} className="flex w-full max-w-6xl flex-col">
+    // Share spare height between the logo and the space below the footer.
+    // On short screens both shrink to their content and scroll with the actions.
+    <div ref={ref} className="flex w-full max-w-6xl grow flex-col after:grow-2">
+      <div className="mb-6 flex w-3/4 grow flex-col items-center justify-center gap-2 self-center"
+        style={{ maxWidth: 'clamp(14rem, 110vh - 42rem, 48rem)' }}>
+        <CundallLogo className="w-full" />
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {!wide && <span data-welcome-flat-mark=""><BrandMark className="h-6 w-auto" /></span>}
+          {t('viewportLighting.container.emptyState.poweredBy', { product: PRODUCT_NAME })}
+        </div>
+      </div>
       <div className={wide ? 'grid grid-cols-[minmax(0,500px)_minmax(0,1fr)] items-center gap-8' : 'flex flex-col items-center'}>
-        {!wide && <div className="w-full max-w-125 pb-6" data-welcome-flat-mark=""><BrandMark className="h-6 w-auto" /></div>}
         <ViewportWelcomeCard {...props} recentFiles={recentFiles} />
         <div className={wide ? '@container relative min-h-80' : 'w-full max-w-125'}
           style={wide ? { height: 'min(560px, 64vh)' } : undefined}

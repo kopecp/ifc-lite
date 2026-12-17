@@ -51,6 +51,15 @@ describe('ViewerLayout landmarks and heading order (#13381)', () => {
     assert.ok(h1s[0].classList.contains('sr-only'), 'the h1 is for assistive tech only');
   });
 
+  it('shows the same logo in the ribbon and welcome screen and credits IFClite at startup', () => {
+    const root = renderViewerLayout();
+    const ribbon = root.querySelector<HTMLImageElement>('header img[alt="Cundall"]');
+    const welcome = root.querySelector<HTMLImageElement>('main img[alt="Cundall"]');
+    assert.ok(ribbon?.src && welcome);
+    assert.equal(welcome.src, ribbon.src);
+    assert.match(root.querySelector('main')?.textContent ?? '', /Powered by IFClite/);
+  });
+
   it('keeps one banner and main around the phone shell and omits the desktop status bar', async (test) => {
     test.mock.getter(window, 'innerWidth', () => 390);
     test.mock.getter(window, 'innerHeight', () => 844);
