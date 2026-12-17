@@ -83,7 +83,7 @@ installed gets the same check and is never deleted; `pnpm build:wasm:fetch
 --force` re-fetches over it, replacing it only if the published one passes.
 The committed `ifc-lite.d.ts` is never overwritten.
 
-To explicitly select an available release, pass an exact semantic version:
+You can select a published release by passing its exact semantic version.
 
 ```bash
 node scripts/fetch-prebuilt-wasm.mjs --version 17.0.0
@@ -91,10 +91,9 @@ node scripts/fetch-prebuilt-wasm.mjs --version 17.0.0
 
 `--version` always fetches the selected release, even when a runtime is already
 installed. Tags, ranges and unknown arguments are rejected. The same runtime
-asset and export checks apply to the core and declared payloads; a rejected
+asset and export checks apply to the core and declared payloads. A rejected
 download leaves the installed runtime and committed types untouched. Passing
-these checks establishes export availability and asset completeness, not
-equivalence to this checkout's Rust implementation. Build from source when
+these checks establishes export availability and asset completeness. Build from source when
 you need the checkout's exact geometry behaviour or are changing Rust.
 
 ## Clone and Build

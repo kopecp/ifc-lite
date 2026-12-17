@@ -47,9 +47,24 @@ try {
     # Turbo starts nested pnpm commands. Give them the same pinned version,
     # without replacing the machine-wide pnpm or changing the system PATH.
     $shimDirectory = Join-Path $repoRoot 'node_modules/.local-corepack'
-    New-Item -ItemType Directory -Force -Path $shimDirectory | Out-Null
-    & corepack enable --install-directory $shimDirectory
-    if ($LASTEXITCODE -ne 0) { throw 'Could not create the local Corepack shims.' }
+    # Concurrent launches (e.g. viewer and relay) must not rewrite a shim
+    # while the other process is creating it or using it for a nested task.
+    $shimLock = [System.Threading.Mutex]::new($false, 'Local\IfcLiteViewerCorepack')
+    try {
+        try { $locked = $shimLock.WaitOne(30000) }
+        catch [System.Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw 'Timed out preparing the local Corepack shims.' }
+        try {
+            $shim = Join-Path $shimDirectory 'pnpm.cmd'
+            if (-not (Test-Path -LiteralPath $shim -PathType Leaf)) {
+                New-Item -ItemType Directory -Force -Path $shimDirectory | Out-Null
+                & corepack enable --install-directory $shimDirectory pnpm
+                if ($LASTEXITCODE -ne 0) { throw 'Could not create the local Corepack shims.' }
+            }
+        }
+        finally { $shimLock.ReleaseMutex() }
+    }
+    finally { $shimLock.Dispose() }
     $env:PATH = "$shimDirectory;$previousPath"
     # Some existing workspace scripts use POSIX shell syntax. Turbo explicitly
     # passes this setting to its child tasks (see globalPassThroughEnv).
