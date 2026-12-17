@@ -53,7 +53,8 @@ def execute(route, params, payload, connection):
                PIP_NO_INDEX="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     with subprocess.Popen(args, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, env=env) as job:
-        stop = time.monotonic() + 180
+        limit = 360 if route == "/v1/cfd" else 180
+        stop = time.monotonic() + limit
         try:
             while True:
                 try:
@@ -62,7 +63,7 @@ def execute(route, params, payload, connection):
                 except subprocess.TimeoutExpired:
                     payload = None
                     if time.monotonic() > stop or select.select([connection], [], [], 0)[0]:
-                        raise ValueError("Analysis cancelled or over the three minute time limit.")
+                        raise ValueError(f"Analysis cancelled or over the {limit} second time limit.")
         finally:
             if job.poll() is None:
                 job.kill()

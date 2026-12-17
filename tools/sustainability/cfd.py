@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Read-only planar CFD envelope from canonical IFC Lite triangle meshes."""
+"""Read-only exterior CFD surface from canonical IFC Lite triangle meshes."""
 import json
 import math
 import struct
@@ -7,9 +7,10 @@ import time
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from cfd_planes import Budget, source_planes, envelope, polygons
-from cfd_mesh import diagram_cells, build_mesh
-from cfd_regularize import regularize, nonmanifold_vertices
+from cfd_source import Budget, compact, prepare
+from cfd_patches import through_caps
+from cfd_exterior import exterior, fit_panels, intersections, wrap
+from cfd_regularize import nonmanifold_vertices
 
 
 def decode(payload):
@@ -36,12 +37,14 @@ def decode(payload):
 def validated(payload):
     if not isinstance(payload, dict) or payload.get("version") != 1:
         raise ValueError("Unsupported CFD input version.")
-    detail, gap = payload.get("detailTolerance", .05), payload.get("gapTolerance", .1)
-    for name, value in (("detailTolerance", detail), ("gapTolerance", gap)):
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise ValueError(f"{name} must be finite.")
-    if not .001 <= detail <= 2 or not 0 <= gap <= 2:
-        raise ValueError("Detail tolerance must be 0.001–2 m and gap tolerance 0–2 m.")
+    gap = payload.get("gapTolerance", 1.)
+    seal = payload.get("sealOpenings", True)
+    if type(gap) not in (int, float) or not math.isfinite(gap) or not 0 <= gap <= 2:
+        raise ValueError("Gap tolerance must be finite and between 0 and 2 metres.")
+    if type(payload.get("allowWrap", True)) is not bool:
+        raise ValueError("allowWrap must be boolean.")
+    if type(seal) is not bool:
+        raise ValueError("sealOpenings must be boolean.")
     raw_positions, raw_indices = payload.get("positions"), payload.get("indices")
     if not isinstance(raw_positions, (list, np.ndarray)) or not isinstance(raw_indices, (list, np.ndarray)):
         raise ValueError("CFD positions and indices must be arrays.")
@@ -59,16 +62,25 @@ def validated(payload):
     parts = payload.get("parts", [])
     if not isinstance(parts, list):
         raise ValueError("Invalid CFD element ranges.")
+    seen = {}
+    end = 0
     for part in parts:
         if not isinstance(part, dict) or not isinstance(part.get("ifcType"), str):
             raise ValueError("Invalid CFD element class.")
         a, b = part.get("firstTriangle"), part.get("triangleCount")
         if type(a) is not int or type(b) is not int or min(a, b) < 0 or a + b > len(indices) // 3:
             raise ValueError("Invalid CFD element triangle range.")
-    courtyard = payload.get("preserveCourtyards", True)
-    if type(courtyard) is not bool:
-        raise ValueError("preserveCourtyards must be boolean.")
-    return positions, indices.reshape(-1, 3), detail, gap, origin, parts, courtyard
+        if a < end:
+            raise ValueError("CFD element ranges must be ordered and disjoint.")
+        end = a + b
+        for key in ("elementId", "hostElementId"):
+            if key in part and (type(part[key]) is not int or part[key] <= 0):
+                raise ValueError("Invalid CFD element identifier.")
+        if "elementId" in part:
+            identity = part["ifcType"], part.get("hostElementId")
+            if seen.setdefault(part["elementId"], identity) != identity:
+                raise ValueError("Conflicting identities for one CFD element.")
+    return positions, indices.reshape(-1, 3), gap, origin, parts, seal
 
 
 def mesh_diagnostics(vertices, faces):
@@ -90,61 +102,101 @@ def mesh_diagnostics(vertices, faces):
             "outputTriangles": len(faces), "outputVertices": len(vertices)}
 
 
-def build(payload):
-    positions, indices, detail, gap, origin, parts, courtyard = validated(payload)
-    automatic = "minimumPlaneArea" not in payload
-    requested_area = payload.get("minimumPlaneArea", 0)
-    if type(requested_area) not in (int, float) or not math.isfinite(requested_area) or requested_area < 0:
-        raise ValueError("Minimum projected area must be a non-negative number of square metres.")
-    budget = Budget()
-    planes, rejection = source_planes(positions, indices, parts, detail, gap, budget)
-    minimum_area = max(detail * detail, 1. if automatic and len(planes) > 2000 else requested_area)
-    omitted = [p for p in planes if p[0].area < minimum_area]
-    planes = [p for p in planes if p[0].area >= minimum_area]
-    if not planes:
-        raise ValueError("No planes survived. Reduce the minimum projected area or the outline tolerance.")
-    if not courtyard:
-        from shapely import Polygon, union_all
-        planes = [(union_all([Polygon(p.exterior) for p in polygons(region)]), coeff) for region, coeff in planes]
-    top = envelope(planes, True, budget)
-    bottom = envelope(planes, False, budget)
-    cells = diagram_cells(top, bottom, budget)
-    vertices, faces = build_mesh(cells, budget, detail)
-    vertices = vertices.astype(np.float32).astype(np.float64)
-    summary = mesh_diagnostics(vertices, faces)
-    repairs = []
-    for attempt in range(6):
-        if not (summary["boundaryEdges"] or summary["nonManifoldEdges"] or summary["orientationErrors"] or summary["nonManifoldVertices"]):
+def checked(points, faces, *, direct=False):
+    # Identity in an STL is determined by the stored Float32 triples.
+    vertices, remap = np.unique(points.astype(np.float32).astype(np.float64), axis=0, return_inverse=True)
+    faces = remap[faces]
+    collapsed = 0
+    if direct:
+        # A subdivision can leave an edge shorter than one Float32 step.
+        # Discard only faces reduced to a line by welding, never an entire
+        # component, a duplicate surface or a face with three distinct IDs.
+        keep = np.all(np.diff(np.sort(faces, axis=1), axis=1) != 0, axis=1)
+        if not keep.all() and len(np.unique(faces[keep])) == len(vertices):
+            collapsed = int((~keep).sum())
+            faces = faces[keep]
+    report = mesh_diagnostics(vertices, faces)
+    report["collapsedAtStlPrecision"] = collapsed
+    a, b, c = vertices[faces].transpose(1, 0, 2)
+    valid = np.any(np.cross(b - a, c - a) != 0, axis=1)
+    report["selfIntersections"] = len(intersections(vertices, faces[valid])) if valid.any() else 0
+    report["watertight"] = report["volume"] > 0 and not any(report[k] for k in (
+        "selfIntersections", "boundaryEdges", "nonManifoldEdges", "nonManifoldVertices",
+        "orientationErrors", "degenerateTriangles"))
+    return vertices, faces, report
+
+
+def repaired(vertices, faces, gap):
+    radius = gap / 2
+    offset = min(.005, radius / 20)
+    # Reject unreasonable refinement requests before entering native code.
+    if np.max(np.ptp(vertices, axis=0)) / radius > 4000:
+        raise ValueError("Repair span too small for this model. Increase it, select a smaller scope or use zero for direct extraction.")
+    points, facets = wrap(vertices, faces, radius, offset)
+    fitted, moved = fit_panels(points, facets, vertices, faces, offset)
+    # Two sides of a thin sheet can project to the same physical face.
+    # Withdraw only the moves incident on a new intersection.
+    for _ in range(2):
+        bad = intersections(fitted.astype(np.float32).astype(np.float64), facets)
+        if not len(bad):
             break
-        top, bottom, repair = regularize(top, bottom, vertices, faces, detail * (attempt + 1), budget)
-        repairs.append(repair)
-        cells = diagram_cells(top, bottom, budget)
-        vertices, faces = build_mesh(cells, budget, detail)
-        vertices = vertices.astype(np.float32).astype(np.float64)
-        summary = mesh_diagnostics(vertices, faces)
-    watertight = (not (summary["boundaryEdges"] or summary["nonManifoldEdges"] or summary["orientationErrors"]
-                      or summary["degenerateTriangles"] or summary["nonManifoldVertices"]) and summary["volume"] > 0)
-    warnings = ["Planar vertical envelope fills the interval between the upper and lower surfaces at each XY location. Separate stacked volumes and underpasses below a second volume require review.",
-        "Window and facade openings inside the envelope are closed. Curved surfaces use retained source planes. Review curved and steep details after simplification.",
-        "Self-intersections were not independently tested. Validate the exported surface in the downstream mesher."]
-    if rejection["excludedTriangles"]:
-        warnings.append(f"Default envelope classes excluded {rejection['excludedTriangles']:,} detail triangles. The report lists each IFC class. Small proxies under 3 m or with less than 1 square metre plan area are excluded.")
-    if gap:
-        warnings.append(f"Coplanar gaps up to {gap:.3f} m are patched with straight mitre joins. Review narrow passages.")
-    if repairs:
-        width = max(r["patchHalfWidth"] for r in repairs)
-        warnings.append(f"Edge-only contacts required {len(repairs)} local planar repair passes. Maximum patch half-width was {width:.4f} m. Review the repaired roof and facade junctions.")
-    if not watertight:
-        warnings.append("Surface validation failed. Export is disabled for this result.")
-    if omitted:
-        warnings.insert(0, f"The {minimum_area:g} m² projected area filter omitted {len(omitted):,} smaller plane groups. Check parapets, roof details and narrow facade features. Reduce the minimum projected area to retain more detail.")
-    summary.update({"units": "m", "axes": "IFC Z-up", "algorithm": "planar-envelope",
-        "detailTolerance": detail, "gapTolerance": gap, "inputTriangles": len(indices),
-        "sourcePlanes": len(planes), "sectionCount": len(cells), **rejection,
-        "reconstructedFaces": len(faces), "elapsedSeconds": round(time.monotonic() - budget.started, 3),
-        "repairs": repairs,
-        "minimumPlaneArea": minimum_area, "automaticPlaneArea": automatic, "omittedSmallPlanes": len(omitted),
-        "omittedSmallPlaneProjectedArea": float(sum(p[0].area for p in omitted)),
-        "watertight": watertight, "selfIntersections": "not_checked", "warnings": warnings})
+        fitted[facets[bad]] = points[facets[bad]]
+        moved = int(np.any(fitted != points, axis=1).sum())
+    v, f, report = checked(fitted, facets)
+    if moved and not report["watertight"]:
+        v, f, report = checked(points, facets)
+        moved = 0
+    report.update(extraction="alpha-wrap", wrapRadius=radius, wrapOffset=offset, projectedVertices=moved)
+    return v, f, report
+
+
+def build(payload):
+    positions, indices, gap, origin, parts, seal = validated(payload)
+    budget = Budget()
+    v, f, source = prepare(positions, indices, parts, gap, seal, budget)
+    if np.linalg.matrix_rank(v - v[0]) < 3:
+        raise ValueError("The selected surfaces enclose no volume. Include the building sides, top and bottom.")
+    warnings = []
+    # Large intersecting soups can exhaust the local worker before exact
+    # subdivision finishes. A zero span always requests direct extraction.
+    allow_wrap = payload.get("allowWrap", True)
+    can_wrap = gap > 0 and allow_wrap
+    complex_input = can_wrap and len(f) > 25000 and len(intersections(v, f, first=True)) > 0
+    # Split contacts first, so that a single hole crossing several panels
+    # also has a contiguous rim. Large soups use the raw connected panels
+    # before wrapping, without requiring the expensive full subdivision.
+    surface, triangles = (v, f) if complex_input else exterior(v, f)
+    patches = through_caps(surface, triangles, gap, budget)
+    if patches:
+        source["patchedHoles"] += len(patches)
+        surface, triangles = compact(surface, np.vstack([triangles, *patches]))
+        if not complex_input:
+            surface, triangles = exterior(surface, triangles)
+    if not complex_input:
+        vertices, faces, summary = checked(surface, triangles, direct=True)
+        summary.update(extraction="source-faces")
+    # A simple mesh with an unpatched opening above the limit stays open.
+    # Wrapping it would invent a second skin on the inside of the walls.
+    if complex_input or (can_wrap and not summary["watertight"] and
+                         (not summary["boundaryEdges"] or len(intersections(v, f, first=True)))):
+        budget.check()
+        vertices, faces, summary = repaired(surface, triangles, gap)
+        reason = "Complex intersecting geometry" if complex_input else "Defects in the direct exterior"
+        warnings.append(f"{reason} required 3D wrapping. Target opening width {gap:g} m, "
+                        f"wrap offset {summary['wrapOffset'] * 1000:g} mm before refitting. "
+                        "Corners can round and narrow passages can close. The offset is not a bound on local deviations.")
+    if summary["collapsedAtStlPrecision"]:
+        warnings.append(f"{summary['collapsedAtStlPrecision']} subdivision triangles collapsed to edges at STL precision and were removed before validation.")
+    if source["excludedTriangles"]:
+        warnings.append("Architectural filtering omitted detail classes and small proxies. See excluded triangles.")
+    unmatched = source["linkedOpenings"] - source["sealedOpenings"]
+    if unmatched:
+        warnings.append(f"{unmatched} linked windows or doors could not be matched to a rim. Their meshes were retained.")
+    if not summary["watertight"]:
+        warnings.append("The surface failed validation. Review open edges, contacts and intersections in the report.")
+    budget.check()
+    summary.update({"units": "m", "axes": "IFC Z-up", "algorithm": "exterior-3d",
+                    "inputTriangles": len(indices), "gapTolerance": gap, "sealOpenings": seal, "allowWrap": allow_wrap,
+                    **source, "elapsedSeconds": round(time.monotonic() - budget.started, 3), "warnings": warnings})
     return {"version": 1, "positions": vertices.ravel().tolist(), "indices": faces.ravel().tolist(),
             "origin": origin, "diagnostics": summary}

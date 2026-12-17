@@ -7,3 +7,5 @@ rapidocr-onnxruntime==1.4.4
 numpy==2.2.6
 honeybee-core==1.64.93
 scipy==1.17.1
+libigl==2.6.3
+cgal==6.2.1.post202612162330

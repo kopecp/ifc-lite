@@ -53,7 +53,7 @@ export const engineeringWorkspacesEn = {
   'engineering.cfd.export': 'Source export',
   'engineering.cfd.title': 'CFD preparation',
   'engineering.cfd.description': 'Load and position source models for an external building envelope.',
-  'engineering.cfd.status': 'Preview a simplified obstacle shell before exporting STL in metres.',
-  'engineering.cfd.guidance': 'Use the hierarchy to inspect architecture, structure, facade and surroundings. Reposition models to check alignment. IFC and GLB export preserve source geometry; they do not produce a sealed CFD envelope.',
-  'engineering.cfd.next': 'Choose External shell, select models and set the simplification and gap tolerances in metres. Inspect courtyards, narrow passages and the edge report. Verify self-intersections and create the flow mesh in your downstream tool.',
+  'engineering.cfd.status': 'Review the 3D exterior and repaired openings before exporting STL in metres.',
+  'engineering.cfd.guidance': 'Use the hierarchy to inspect architecture, structure, facade and surroundings. Reposition models to check alignment. IFC and GLB preserve source geometry and do not produce a sealed CFD envelope.',
+  'engineering.cfd.next': 'Choose External shell and select models. Decide whether to seal IFC windows and doors, then set the maximum span for other holes. Compare slopes, courtyards and passages against the original. Review the geometry report before creating the flow mesh in your CFD tool.',
 } as const;

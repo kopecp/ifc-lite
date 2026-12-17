@@ -9,11 +9,11 @@ import type { CfdResult } from './types';
 function tetrahedron(): CfdResult {
   return { version: 1, positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
     indices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3], origin: [500000, 6000000, 100],
-    diagnostics: { units: 'm', axes: 'IFC Z-up', algorithm: 'planar-envelope', detailTolerance: .05, gapTolerance: .1, inputTriangles: 4,
+    diagnostics: { units: 'm', axes: 'IFC Z-up', algorithm: 'exterior-3d', extraction: 'source-faces', gapTolerance: .5, sealOpenings: true, allowWrap: true, inputTriangles: 4,
       outputTriangles: 4, outputVertices: 4, boundaryEdges: 0, nonManifoldEdges: 0, orientationErrors: 0,
       nonManifoldVertices: 0, degenerateTriangles: 0,
-      minimumPlaneArea: .0025, automaticPlaneArea: true,
-      watertight: true, components: 1, volume: 1 / 6, area: 2, sectionCount: 1, sourcePlanes: 4, provenInteriorTriangles: 0, excludedTriangles: 0, excludedClasses: {}, reconstructedFaces: 4, selfIntersections: 'not_checked', warnings: [] } };
+      sealedOpenings: 0, patchedHoles: 0, watertight: true, components: 1, volume: 1 / 6, area: (3 + Math.sqrt(3)) / 2,
+      excludedTriangles: 0, excludedClasses: {}, selfIntersections: 0, warnings: [] } };
 }
 
 it('exports closed tetrahedron as binary STL with metric local coordinates and unit normals', () => {
@@ -31,6 +31,9 @@ it('exports closed tetrahedron as binary STL with metric local coordinates and u
 it('refuses a failed shell and invalid triangles instead of exporting partial bytes', () => {
   const invalid = tetrahedron(); invalid.diagnostics.watertight = false;
   assert.throws(() => cfdStl(invalid), /validation/);
+  const intersecting = tetrahedron();
+  intersecting.diagnostics.selfIntersections = 1;
+  assert.throws(() => cfdStl(intersecting), /validation/, 'edge closure alone cannot qualify an intersecting shell');
   assert.throws(() => cfdStl({ ...tetrahedron(), indices: [0, 0, 0] }), /Degenerate/);
   assert.throws(() => cfdStl({ ...tetrahedron(), indices: [0, 1, 50] }), /Invalid/);
   const rounded = tetrahedron();

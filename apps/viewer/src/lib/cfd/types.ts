@@ -2,33 +2,31 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 export interface CfdMesh { positions: number[]; indices: number[] }
-export interface CfdSource extends CfdMesh {
+interface CfdRepairs { gapTolerance: number; sealOpenings: boolean; allowWrap: boolean }
+export interface CfdSource extends CfdMesh, CfdRepairs {
   version: 1;
   origin: [number, number, number];
-  detailTolerance: number;
-  gapTolerance: number;
-  minimumPlaneArea?: number;
-  preserveCourtyards: boolean;
-  parts: { firstTriangle: number; triangleCount: number; ifcType: string }[];
+  parts: {
+    firstTriangle: number; triangleCount: number; ifcType: string;
+    /** Request-local key shared by every mesh of the same model and occurrence. */
+    elementId?: number;
+    /** Selected host reached through IfcRelFillsElement and IfcRelVoidsElement. */
+    hostElementId?: number;
+  }[];
   sources: { id: string; name: string; triangles: number; mutationRevision: number;
     placement: { translation: readonly number[]; rotation: { angle: number; pivot: readonly number[] } } }[];
 }
-export interface CfdDiagnostics {
-  units: 'm'; axes: 'IFC Z-up'; algorithm: 'planar-envelope'; detailTolerance: number; gapTolerance: number;
+export interface CfdDiagnostics extends CfdRepairs {
+  units: 'm'; axes: 'IFC Z-up'; algorithm: 'exterior-3d'; extraction: 'source-faces' | 'alpha-wrap';
   inputTriangles: number; outputTriangles: number; outputVertices: number;
   boundaryEdges: number; nonManifoldEdges: number; orientationErrors: number;
   nonManifoldVertices: number; degenerateTriangles: number;
-  minimumPlaneArea: number; automaticPlaneArea: boolean;
+  sealedOpenings: number; patchedHoles: number;
   watertight: boolean; components: number; volume: number; area: number;
-  sectionCount: number; sourcePlanes: number; provenInteriorTriangles: number; excludedTriangles: number; excludedClasses: Record<string, number>; reconstructedFaces: number;
-  selfIntersections: 'not_checked'; warnings: string[];
+  excludedTriangles: number; excludedClasses: Record<string, number>;
+  selfIntersections: number; warnings: string[];
 }
 export interface CfdResult extends CfdMesh {
   version: 1; origin: [number, number, number]; diagnostics: CfdDiagnostics;
 }
-export interface CfdOptions {
-  modelIds: string[]; visibleOnly: boolean; detailTolerance: number;
-  gapTolerance: number; preserveCourtyards: boolean;
-  /** Omit for automatic complexity control. Zero disables the extra area filter. */
-  minimumPlaneArea?: number;
-}
+export interface CfdOptions extends CfdRepairs { modelIds: string[]; visibleOnly: boolean }

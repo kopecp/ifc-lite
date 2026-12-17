@@ -106,23 +106,49 @@ pod ścieżką wskazaną przez `GBXML_XSD`.
 
 ## 4. Powłoka zewnętrzna CFD
 
-[Adapter źródeł](../../apps/viewer/src/lib/cfd) pobiera wybrane modele,
-z uwzględnieniem ich położeń i opcjonalnie filtrów widoczności. [Generator](../../tools/sustainability/cfd.py)
-wyznacza górne i dolne płaszczyzny obwiedni, upraszcza obrysy i odtwarza
-pionowe powierzchnie między nimi. Transport binarny zastępuje tablice JSON.
-Budynki z kondygnacjami nad otwartym przejazdem wymagają weryfikacji, ponieważ
-metoda łączy skrajne wysokości w danym punkcie rzutu. Kontrola krawędzi i orientacji warunkuje eksport STL.
-Raport JSON przechowuje m.in. początek układu, założenia i wynik kontroli.
-Przed siatkowaniem należy ocenić prześwity i sprawdzić samoprzecięcia.
-[Algorytm i limity](../../tools/sustainability/CFD.md) opisują wpływ skali uproszczenia.
+[Adapter źródeł](../../apps/viewer/src/lib/cfd) pobiera trójkąty z załadowanych
+modeli, uwzględnia położenia w federacji i opcjonalnie filtry widoczności.
+Przekazuje je binarnie do lokalnego procesu Python. [Przygotowanie powierzchni](../../tools/sustainability/cfd_source.py)
+pomija m.in. meble, instalacje i drobne elementy zastępcze. Raport podaje
+liczbę pominiętych trójkątów według klasy IFC. Ściany i połacie dachu
+trafiają do analizy niezależnie od nachylenia i pola rzutu na płaszczyznę XY.
 
-Przy wyborze metody porównaliśmy [exterior-shell](https://github.com/Asem-D/exterior-shell),
-który klasyfikuje elementy IFC i składa powierzchnie do wizualizacji GIS, oraz
-[IFC Building Envelope Extractor](https://github.com/tudelft3d/IFC_BuildingEnvExtractor)
-z TU Delft, który oferuje kilka poziomów szczegółowości i wykorzystuje woksele
-między innymi do filtrowania. W viewerze rozdzielamy wybór źródeł, odtworzenie
-powierzchni z płaszczyzn i kontrolę gotowej triangulacji. Obliczenia wykonuje
-lokalny proces. Żaden z tych dwóch projektów nie jest zależnością aplikacji.
+[Naprawa otworów](../../tools/sustainability/cfd_patches.py) zaczyna się od
+zidentyfikowania otwartych krawędzi. Otwór na wylot w grubej przegrodzie
+może mieć wyłącznie krawędzie połączone. Dlatego po wydzieleniu powłoki
+generator szuka też wewnętrznych obrysów na prawie płaskich powierzchniach,
+nawet złożonych z osobnych elementów. Trianguluje łaty na istniejących
+wierzchołkach 3D i ponownie usuwa niedostępne wnętrza. Przy dużych siatkach
+z licznymi przecięciami szuka obrysów na połączonych powierzchniach przed
+rekonstrukcją przybliżoną. Oba warianty działają bez klasyfikacji IFC.
+Limit rozpiętości (domyślnie 1 m) dotyczy
+dłuższego boku prostokąta o najmniejszym polu obejmującego obrys w jego
+lokalnej płaszczyźnie.
+
+Dodatkowo adapter może wskazać element, w którym osadzono okno lub drzwi,
+przez jednoznaczne powiązania `IfcRelFillsElement` i `IfcRelVoidsElement`
+w obrębie tego samego modelu. Po potwierdzeniu zgodności głębokości
+i obrysu generator zastępuje wypełnienie łatami na licach elementu,
+niezależnie od limitu rozpiętości. Oba lica mogą mieć różne nachylenia.
+Ta opcja jest domyślnie włączona. Niedopasowane wypełnienia pozostają w siatce.
+
+[Wyznaczanie powłoki](../../tools/sustainability/cfd_exterior.py) metodą
+`outer_hull` z libigl i CGAL dzieli trójkąty w miejscach przecięć i zachowuje
+powierzchnie graniczące z nieograniczoną przestrzenią zewnętrzną. Dzięki temu
+można zachować skośne ściany, spody nawisów i przejazdy. Przy skomplikowanych
+przecięciach generator może użyć przybliżonej rekonstrukcji CGAL Alpha Wrap 3
+i ponownie dopasować płaskie fragmenty do powierzchni źródłowych. W tym trybie
+rozpiętość jest wartością docelową. Narożniki mogą się zaokrąglić, a wąskie
+prześwity zamknąć. Rekonstrukcję można wyłączyć osobno. Rozpiętość równa zero
+wyłącza ją wraz z łataniem według rozmiaru.
+
+[Walidacja](../../tools/sustainability/cfd.py) po zaokrągleniu do precyzji STL
+sprawdza krawędzie, otoczenie wierzchołków, orientację, dodatnią objętość,
+trójkąty zdegenerowane i samoprzecięcia. Wynik negatywny blokuje STL.
+Raport JSON zawiera początek układu, metodę, liczbę napraw i wyniki kontroli.
+Po aktualizacji trzeba [zainstalować zależności i ponownie uruchomić serwer](../../LOCAL_DEVELOPMENT.md).
+[Opis algorytmu i limitów](../../tools/sustainability/CFD.md) zawiera też
+metodę porównania nachylenia ścian w modelu i wyeksportowanym STL.
 
 ## Uruchamianie i odbiór
 

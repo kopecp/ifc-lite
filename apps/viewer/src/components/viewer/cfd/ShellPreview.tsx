@@ -7,7 +7,7 @@ import { useViewerStore } from '@/store';
 import { useTranslation, formatLocaleNumber } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { downloadFile, sanitizeFilename } from '@/lib/export/download';
-import { cfdStl } from '@/lib/cfd/export';
+import { canExportCfdStl, cfdStl } from '@/lib/cfd/export';
 import type { CfdInput } from '@/lib/cfd/source';
 import type { CfdResult } from '@/lib/cfd/types';
 import { createShellScene } from './preview-scene';
@@ -18,10 +18,11 @@ export function ShellPreview({ input, result, onBack }: { input: CfdInput; resul
   const [showSource, setShowSource] = useState(false), [sourceOnly, setSourceOnly] = useState(false);
   const scene = useThreeScene('cfd', element => createShellScene(element, result, input.source));
   const report = result.diagnostics;
+  const valid = canExportCfdStl(report);
   const fmt = (n: number) => formatLocaleNumber(locale, n, { maximumFractionDigits: 2 });
   const basename = sanitizeFilename(input.source.sources.map(source => source.name).join('-')) + '.cfd';
   function save(stl: boolean) {
-    if (!input.current(useViewerStore.getState()) || !report.watertight) return;
+    if (!input.current(useViewerStore.getState()) || (stl && !valid)) return;
     if (stl) downloadFile(cfdStl(result), basename + '.stl', 'model/stl');
     else downloadFile(JSON.stringify({ version: 1, origin: result.origin, sources: input.source.sources,
       diagnostics: report, coordinateFrame: 'Rebased displayed federation, IFC Z-up metres' }, null, 2), basename + '.json', 'application/json');
@@ -46,15 +47,26 @@ export function ShellPreview({ input, result, onBack }: { input: CfdInput; resul
         </div>
       </section>
       <aside className="space-y-3 overflow-y-auto p-3">
-        <p className={report.watertight ? 'text-emerald-700' : 'text-destructive'}>{t(report.watertight ? 'cfd.closed' : 'cfd.failed')}</p>
+        <p className={valid ? 'text-emerald-700' : 'text-destructive'}>{t(valid ? 'cfd.closed' : 'cfd.failed')}</p>
+        <p className="font-medium">{t(report.extraction === 'alpha-wrap' ? 'cfd.wrapped' : 'cfd.direct')}</p>
+        <dl className="grid grid-cols-[1fr_auto] gap-2 border-b pb-3">
+          <dt>{t('cfd.closing')}</dt>
+          <dd className="text-right tabular-nums">{formatLocaleNumber(locale, report.gapTolerance, { maximumFractionDigits: 6 })}</dd>
+          <dt>{t('cfd.patchedHoles')}</dt>
+          <dd className="text-right tabular-nums">{fmt(report.patchedHoles)}</dd>
+          <dt>{t('cfd.sealedOpenings')}</dt>
+          <dd className="text-right tabular-nums">{report.sealOpenings ? fmt(report.sealedOpenings) : t('cfd.off')}</dd>
+        </dl>
         <dl className="grid grid-cols-[1fr_auto] gap-2">
-          {([['cfd.input', report.inputTriangles], ['cfd.planes', report.sourcePlanes], ['cfd.triangles', report.outputTriangles], ['cfd.volume', report.volume], ['cfd.components', report.components],
+          {([['cfd.input', report.inputTriangles], ['cfd.triangles', report.outputTriangles], ['cfd.outputVertices', report.outputVertices],
+            ['cfd.volume', report.volume], ['cfd.area', report.area], ['cfd.components', report.components],
+            ['cfd.intersections', report.selfIntersections],
             ['cfd.boundaryEdges', report.boundaryEdges], ['cfd.nonManifold', report.nonManifoldEdges],
             ['cfd.vertices', report.nonManifoldVertices], ['cfd.degenerate', report.degenerateTriangles], ['cfd.orientation', report.orientationErrors]] as const)
-            .map(([key, value]) => <div key={key} className="contents"><dt>{t(key)}</dt><dd className="text-right tabular-nums">{fmt(value)}{key === 'cfd.volume' ? ' m³' : ''}</dd></div>)}
+            .map(([key, value]) => <div key={key} className="contents"><dt>{t(key)}</dt>
+              <dd className="text-right tabular-nums">{fmt(value)}{key === 'cfd.volume' ? ' m³' : key === 'cfd.area' ? ' m²' : ''}</dd>
+            </div>)}
         </dl>
-        <p>{t('cfd.minArea')} · {formatLocaleNumber(locale, report.minimumPlaneArea, { maximumFractionDigits: 6 })}
-          {report.automaticPlaneArea && ' · ' + t('cfd.autoArea')}</p>
         {report.excludedTriangles > 0 && <details>
           <summary className="cursor-pointer font-medium">{t('cfd.excluded')} · {fmt(report.excludedTriangles)}</summary>
           <dl className="mt-2 grid grid-cols-[1fr_auto] gap-1">
@@ -71,8 +83,8 @@ export function ShellPreview({ input, result, onBack }: { input: CfdInput; resul
     {!fresh && <p className="px-3 text-destructive" role="alert">{t('cfd.stale')}</p>}
     <div className="flex flex-wrap justify-end gap-2 border-t p-2">
       <Button variant="outline" onClick={onBack}>{t('cfd.back')}</Button>
-      <Button variant="outline" disabled={!fresh || !report.watertight} onClick={() => save(false)}>{t('cfd.exportReport')}</Button>
-      <Button disabled={!fresh || !report.watertight} onClick={() => save(true)}>{t('cfd.exportStl')}</Button>
+      <Button variant="outline" disabled={!fresh} onClick={() => save(false)}>{t('cfd.exportReport')}</Button>
+      <Button disabled={!fresh || !valid} onClick={() => save(true)}>{t('cfd.exportStl')}</Button>
     </div>
   </>;
 }

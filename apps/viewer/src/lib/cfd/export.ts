@@ -1,12 +1,19 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-import type { CfdResult } from './types';
+import type { CfdDiagnostics, CfdResult } from './types';
+
+/** Keep failure diagnostics available even if a service marks a defective shell as closed. */
+export function canExportCfdStl(report: CfdDiagnostics): boolean {
+  return report.watertight && report.volume > 0 && report.area > 0 && report.components > 0
+    && report.selfIntersections === 0 && report.boundaryEdges === 0 && report.orientationErrors === 0
+    && report.nonManifoldEdges === 0 && report.nonManifoldVertices === 0 && report.degenerateTriangles === 0;
+}
 
 /** Binary STL stores local metre coordinates. The companion report records its
  * origin and axes because STL itself has neither units nor georeferencing. */
 export function cfdStl(result: CfdResult): Uint8Array {
-  if (!result.diagnostics.watertight) throw new Error('CFD shell failed edge validation.');
+  if (!canExportCfdStl(result.diagnostics)) throw new Error('CFD shell failed surface validation.');
   const { positions, indices } = result;
   if (!indices.length || indices.length % 3 || indices.length / 3 > 0xffffffff) throw new Error('Invalid shell triangle count.');
   const data = new Uint8Array(84 + indices.length / 3 * 50);

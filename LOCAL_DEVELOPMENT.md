@@ -206,29 +206,36 @@ pozostaje do potwierdzenia. Dotychczasowy eksport **Energy** oferuje również D
 
 ## Zewnętrzna powłoka CFD
 
-**CFD → External shell**. Zaznacz modele i ewentualnie **Use visible elements
-and class filters**. Suwak **Simplification tolerance (m)** określa tolerancję
-uproszczenia obrysu. **Gap tolerance (m)** reguluje szerokość domykanych szczelin.
-Zacznij od 0,05 m i 0,10 m. **Keep open courtyards** zachowuje otwarte dziedzińce.
-Kliknij **Generate preview**. Porównaj **Shell** i **Original** z tej samej kamery.
-**Show source edges** nakłada krawędzie modelu
-na podgląd w głównym obszarze pracy. **Change settings** przywraca ustawienia.
+**Po aktualizacji ze źródeł** zatrzymaj poprzedni serwer analizy przez **Ctrl+C**.
+Uruchom kolejno `.\scripts\local-viewer.ps1 -Mode setup-analysis` i
+`.\scripts\local-viewer.ps1 -Mode analysis`. Pierwsza komenda instaluje biblioteki
+geometrii 3D, druga uruchamia serwer z limitem sześciu minut na zadanie CFD.
+W przypadku paczki ZIP rozpakuj nową wersję do osobnego folderu, wykonaj
+**SETUP_WINDOWS.cmd** i uruchom **START_WINDOWS.cmd**. CFD działa lokalnie bez AI.
 
-Generator korzysta z płaszczyzn geometrii źródłowej. Sprawdź zwłaszcza przejazdy
-i nakładające się budynki. Przestrzeń pomiędzy dolną i górną powierzchnią
-w danym punkcie rzutu jest wypełniana. Drobne prześwity mogą zniknąć.
-Przy ponad 2000 grupach płaszczyzn **Automatic area filter** pomija grupy
-o powierzchni rzutu poniżej 1 m². Odznacz go i w **Minimum projected area (m²)**
-wpisz np. **0,25**, żeby uwzględnić więcej szczegółów, albo **0**, żeby wyłączyć
-dodatkowy filtr. Nadal obowiązuje podstawowy próg równy kwadratowi tolerancji
-obrysu. Podgląd pokazuje użyty próg, ostrzeżenia o pominięciach i naprawach styków.
-Przy bardzo szczegółowych ustawieniach obliczenia mogą przekroczyć limit czasu.
-Porównaj szczególnie attyki, obiekty na dachu i wąskie występy elewacji.
+W **CFD → External shell** zaznacz modele. Opcja **Use visible elements and
+class filters** ogranicza zakres do widocznych elementów. Generator wybiera
+powierzchnie dostępne z zewnątrz i łata otwory na podstawie ich obrysów.
+Oryginalny model pozostaje bez zmian.
 
-Po kontroli krawędzi, wierzchołków i orientacji pobierz **Export STL** oraz **Save geometry
-report**. Współrzędne STL to lokalne metry, Z do góry. Raport JSON przechowuje
-początek układu i parametry uproszczenia. Samoprzecięcia, siatkę objętościową
-i obliczenia sprawdź w narzędziu CFD. [Opis algorytmu i limitów](tools/sustainability/CFD.md).
+| Ustawienie | Jak dobrać wartość |
+| --- | --- |
+| **Maximum hole span (m)** | Domyślnie 1 m, zakres 0–2 m. Program mierzy dłuższy bok najmniejszego prostokąta otaczającego otwór w płaszczyźnie jego krawędzi. Łatanie działa także bez opisów IFC. Ustaw wartość mniejszą od prześwitów istotnych dla przepływu. Zero wyłącza łatanie według rozmiaru i przybliżoną rekonstrukcję 3D. |
+| **Seal IFC windows and doors** | Domyślnie włączone. Dodatkowo zamyka otwory dopasowane do okien i drzwi IFC, nawet powyżej limitu. Po wyłączeniu szyby i drzwi mogą nadal blokować przepływ. |
+| **Allow 3D wrapping for complex meshes** | Domyślnie włączone. Pozwala przybliżyć kształt skomplikowanej bryły. Jeśli zależy Ci na zachowaniu źródłowych powierzchni z lokalnymi łatami, odznacz tę opcję. Przy przecinających się powierzchniach uzyskanie szczelnego wyniku może się wtedy nie udać. |
+
+Kliknij **Generate preview**. Porównaj **Shell** i **Original** z tej samej
+kamery. Włącz **Show source edges** i obejrzyj z boku nachylenie elewacji,
+okapy i balkony. Przy komunikacie **Approximate 3D wrap** sprawdź szczególnie
+narożniki, przejazdy i dziedzińce. Rekonstrukcja może zaokrąglić krawędzie
+lub zamknąć wąski prześwit. Przez **Change settings** wrócisz do parametrów.
+
+Po pomyślnej kontroli szczelności, orientacji i samoprzecięć pobierz **Export STL**
+oraz **Save geometry report**. Współrzędne STL są w lokalnych metrach z osią Z
+do góry. Raport JSON zawiera początek układu i wyniki kontroli. Możesz go
+zapisać również wtedy, gdy walidacja blokuje eksport STL. Obszar przepływu
+i siatkę objętościową przygotuj w narzędziu CFD.
+[Opis algorytmu i limitów](tools/sustainability/CFD.md).
 
 ## Osie w widoku Plan
 

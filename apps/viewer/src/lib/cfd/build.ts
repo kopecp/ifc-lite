@@ -11,25 +11,36 @@ export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Pro
   // request as a string when DevTools or a test session observes the page.
   const body = new Blob([encodeCfdSource(source)], { type: 'application/octet-stream' });
   const result = await requestAnalysis<CfdResult>('cfd', body, signal);
+  if (result?.diagnostics && result.diagnostics.algorithm !== 'exterior-3d') throw new Error(t('cfd.outdatedService'));
   const numbers = (value: unknown): value is number[] => Array.isArray(value)
     && value.every(n => typeof n === 'number' && Number.isFinite(n));
+  const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
   if (!result || result.version !== 1 || !numbers(result.positions) || result.positions.length % 3
     || !numbers(result.indices) || !result.indices.length || result.indices.length % 3
     || result.indices.some(i => !Number.isInteger(i) || i < 0 || i >= result.positions.length / 3)
     || !numbers(result.origin) || result.origin.length !== 3 || !result.diagnostics
-    || result.diagnostics.algorithm !== 'planar-envelope'
-    || !Number.isFinite(result.diagnostics.minimumPlaneArea)
-    || typeof result.diagnostics.automaticPlaneArea !== 'boolean'
+    || result.diagnostics.units !== 'm' || result.diagnostics.axes !== 'IFC Z-up'
+    || !Number.isFinite(result.diagnostics.gapTolerance) || result.diagnostics.gapTolerance !== source.gapTolerance
+    || result.diagnostics.gapTolerance < 0 || result.diagnostics.gapTolerance > 2
+    || typeof result.diagnostics.sealOpenings !== 'boolean' || result.diagnostics.sealOpenings !== source.sealOpenings
+    || typeof result.diagnostics.allowWrap !== 'boolean' || result.diagnostics.allowWrap !== source.allowWrap
+    || (result.diagnostics.extraction !== 'source-faces' && result.diagnostics.extraction !== 'alpha-wrap')
+    || (result.diagnostics.extraction === 'alpha-wrap' && (!source.allowWrap || source.gapTolerance === 0))
+    || (!source.sealOpenings && result.diagnostics.sealedOpenings !== 0)
+    || result.diagnostics.inputTriangles !== source.indices.length / 3
     || result.diagnostics.outputTriangles !== result.indices.length / 3
     || result.diagnostics.outputVertices !== result.positions.length / 3
+    || !Number.isFinite(result.diagnostics.volume)
+    || !Number.isFinite(result.diagnostics.area) || result.diagnostics.area < 0
     || !result.diagnostics.excludedClasses || typeof result.diagnostics.excludedClasses !== 'object'
+    || Array.isArray(result.diagnostics.excludedClasses) || !Object.values(result.diagnostics.excludedClasses).every(count)
     || typeof result.diagnostics.watertight !== 'boolean'
     || !Array.isArray(result.diagnostics.warnings) || result.diagnostics.warnings.some(w => typeof w !== 'string')) {
     throw new Error(t('cfd.invalidResult'));
   }
-  for (const key of ['volume', 'area', 'outputTriangles', 'components', 'boundaryEdges', 'nonManifoldEdges',
-    'nonManifoldVertices', 'degenerateTriangles', 'orientationErrors'] as const) {
-    if (!Number.isFinite(result.diagnostics[key]) || result.diagnostics[key] < 0) throw new Error(t('cfd.invalidResult'));
+  for (const key of ['sealedOpenings', 'patchedHoles', 'selfIntersections', 'excludedTriangles', 'components',
+    'boundaryEdges', 'nonManifoldEdges', 'nonManifoldVertices', 'degenerateTriangles', 'orientationErrors'] as const) {
+    if (!count(result.diagnostics[key])) throw new Error(t('cfd.invalidResult'));
   }
   return result;
 }

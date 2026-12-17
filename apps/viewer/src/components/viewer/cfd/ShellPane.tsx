@@ -20,7 +20,7 @@ export default function ShellPane({ onClose }: { onClose(): void }) {
   const models = useViewerStore(s => s.models);
   const available = [...models.values()].filter(model => !!model.geometryResult);
   const [options, setOptions] = useState<CfdOptions>(() => ({ modelIds: available.filter(model => model.visible).map(model => model.id),
-    visibleOnly: true, detailTolerance: .05, gapTolerance: .1, preserveCourtyards: true }));
+    visibleOnly: true, gapTolerance: 1, sealOpenings: true, allowWrap: true }));
   const [review, setReview] = useState<{ input: CfdInput; result: CfdResult }>();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const running = useRef<AbortController | null>(null);
@@ -63,36 +63,31 @@ export default function ShellPane({ onClose }: { onClose(): void }) {
             onChange={event => setOptions({ ...options, visibleOnly: event.target.checked })} />{t('cfd.visibleOnly')}</label>
         </fieldset>
         <fieldset disabled={busy} className="grid gap-4">
-          <label className="space-y-2 text-sm">
-            <span className="block font-medium">{t('cfd.detailTolerance')}</span>
-            <input aria-label={t('cfd.detailTolerance')} type="number" className={field} min="0.001" max="2" step="0.001" required
-              value={options.detailTolerance} onChange={event => setOptions({ ...options, detailTolerance: Number(event.target.value) })} />
-            <input aria-label={t('cfd.detailTolerance')} type="range" className="w-full" min="0.01" max="1" step="0.01"
-              value={Math.min(1, Math.max(.01, options.detailTolerance))} onChange={event => setOptions({ ...options, detailTolerance: Number(event.target.value) })} />
-            <span className="block text-muted-foreground">{t('cfd.detailHint')}</span>
-          </label>
-          <label className="space-y-2 text-sm">
-            <span className="block font-medium">{t('cfd.closing')}</span>
-            <input aria-label={t('cfd.closing')} type="number" className={field} min="0" max="2" step="0.01" required
-              value={options.gapTolerance} onChange={event => setOptions({ ...options, gapTolerance: Number(event.target.value) })} />
-            <span className="block text-muted-foreground">{t('cfd.closingHint')}</span>
-          </label>
           <div className="space-y-2 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={options.minimumPlaneArea === undefined} onChange={event =>
-                setOptions({ ...options, minimumPlaneArea: event.target.checked ? undefined : 1 })} />
-              {t('cfd.autoArea')}
+            <label className="block space-y-2 font-medium">
+              <span>{t('cfd.closing')}</span>
+              <input type="number" className={field} min="0" max="2" step="any" required aria-describedby="cfd-span-help"
+                defaultValue={options.gapTolerance} onChange={event => setOptions({ ...options, gapTolerance: Number(event.target.value) })} />
             </label>
-            {options.minimumPlaneArea !== undefined && <label className="block space-y-1">
-              <span className="block font-medium">{t('cfd.minArea')}</span>
-              <input type="number" min="0" step="any" className={field} required
-                defaultValue={options.minimumPlaneArea} onChange={event =>
-                  setOptions({ ...options, minimumPlaneArea: Number(event.target.value) })} />
-            </label>}
-            <p className="text-muted-foreground">{t(options.minimumPlaneArea === undefined ? 'cfd.areaAutoHint' : 'cfd.areaManualHint')}</p>
+            <p id="cfd-span-help" className="text-muted-foreground">{t('cfd.closingHint')}</p>
           </div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={options.preserveCourtyards}
-            onChange={event => setOptions({ ...options, preserveCourtyards: event.target.checked })} />{t('cfd.courtyards')}</label>
+          <div className="space-y-2 text-sm">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={options.sealOpenings} aria-describedby="cfd-seal-help"
+                onChange={event => setOptions({ ...options, sealOpenings: event.target.checked })} />
+              {t('cfd.sealOpenings')}
+            </label>
+            <p id="cfd-seal-help" className="text-muted-foreground">{t('cfd.sealHint')}</p>
+          </div>
+          <div className="space-y-2 text-sm">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={options.gapTolerance > 0 && options.allowWrap}
+                disabled={!options.gapTolerance} aria-describedby="cfd-wrap-help"
+                onChange={event => setOptions({ ...options, allowWrap: event.target.checked })} />
+              {t('cfd.allowWrap')}
+            </label>
+            <p id="cfd-wrap-help" className="text-muted-foreground">{t('cfd.wrapHint')}</p>
+          </div>
         </fieldset>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {busy && <output className="text-sm">{t('cfd.generating')}</output>}

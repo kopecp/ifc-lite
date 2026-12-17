@@ -4,7 +4,10 @@
 import assert from 'node:assert/strict';
 import { beforeEach, it } from 'node:test';
 import type { GeometryResult } from '@ifc-lite/geometry';
+import { IfcParser } from '@ifc-lite/parser';
+import { MutablePropertyView, StoreEditor } from '@ifc-lite/mutations';
 import { useViewerStore } from '@/store';
+import { toGlobalIdFromModels } from '@/store/globalId';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture';
 import { emptyPlacementState } from '@/lib/model-placement/state';
 import { collectCfdInput } from './source';
@@ -17,7 +20,7 @@ function model(id: string, expressId: number, idOffset: number, origin: [number,
     coordinateInfo: { originShift: { x: 0, y: 0, z: 0 }, originalBounds: bounds, shiftedBounds: bounds, hasLargeCoordinates: false } };
   return { ...fixtureModel(id, { idOffset, entities: [{ expressId: 1, type: 'IfcWall' }] }), geometryResult: geometry };
 }
-const options = { modelIds: ['a', 'b'], visibleOnly: true, detailTolerance: .05, gapTolerance: .1, preserveCourtyards: true };
+const options = { modelIds: ['a', 'b'], visibleOnly: true, gapTolerance: .5, sealOpenings: true, allowWrap: true };
 beforeEach(() => useViewerStore.getState().resetViewerState());
 
 it('collects a federation in metres with placement applied once and preserves its origin', async () => {
@@ -31,11 +34,86 @@ it('collects a federation in metres with placement applied once and preserves it
   assert.deepEqual(world(3), [200, 100, 1]);
   assert.deepEqual(source.indices, [0, 1, 2, 3, 4, 5]);
   assert.deepEqual(source.sources.map(source => source.triangles), [1, 1]);
-  assert.deepEqual(source.parts, [
+  assert.deepEqual(source.parts.map(({ firstTriangle, triangleCount, ifcType }) => ({ firstTriangle, triangleCount, ifcType })), [
     { firstTriangle: 0, triangleCount: 1, ifcType: 'IfcWall' },
     { firstTriangle: 1, triangleCount: 1, ifcType: 'IfcWall' },
   ]);
+  assert.notEqual(source.parts[0].elementId, source.parts[1].elementId);
   assert.deepEqual([...a.geometryResult.meshes[0].positions], [0, 0, 0, 2, 0, 0, 0, 0, -1], 'source buffers are unchanged');
+});
+
+async function facade(id: string, idOffset: number) {
+  const step = `ISO-10303-21;
+HEADER;
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#10=IFCPROJECT('0000000000000000000010',$,'CFD',$,$,$,$,$,$);
+#1=IFCWALL('0000000000000000000001',$,'Outer wall',$,$,$,$,$,$);
+#2=IFCWALL('0000000000000000000002',$,'Other wall',$,$,$,$,$,$);
+#3=IFCWINDOW('0000000000000000000003',$,'Glass and frame',$,$,$,$,$,$,$,$,$,$);
+#4=IFCDOOR('0000000000000000000004',$,'Door',$,$,$,$,$,$,$,$,$,$);
+#5=IFCOPENINGELEMENT('0000000000000000000005',$,'Opening',$,$,$,$,$,.OPENING.);
+#6=IFCRELFILLSELEMENT('0000000000000000000006',$,$,$,#5,#3);
+#7=IFCRELVOIDSELEMENT('0000000000000000000007',$,$,$,#1,#5);
+ENDSEC;
+END-ISO-10303-21;`;
+  const ifcDataStore = await new IfcParser().parseColumnar(new TextEncoder().encode(step).buffer, { disableWorkerScan: true });
+  const m = model(id, 1, idOffset, [0, 0, 0]);
+  const { models } = fixtureModels(m);
+  // The untyped window meshes straddle their host in the export stream.
+  const meshes = [3, 1, 3, 2, 4, 5].map(local => ({
+    ...m.geometryResult.meshes[0], ifcType: undefined, expressId: toGlobalIdFromModels(models, id, local),
+  }));
+  return { ...m, maxExpressId: 7, ifcDataStore, geometryResult: {
+    ...m.geometryResult, meshes, totalTriangles: meshes.length, totalVertices: 3 * meshes.length,
+  } };
+}
+
+it('links multipart windows to the visible host in their own model through the unmeshed opening', async () => {
+  const models = fixtureModels(await facade('a', 0), await facade('b', 1000));
+  useViewerStore.setState(models);
+  const { source } = await collectCfdInput(options, new AbortController().signal);
+  const [glass, wall, frame, , door, secondGlass, secondWall] = source.parts;
+  const classes = ['IfcWindow', 'IfcWall', 'IfcWindow', 'IfcWall', 'IfcDoor'];
+  assert.deepEqual(source.parts.map(part => part.ifcType), [...classes, ...classes]);
+  assert.ok(wall.elementId && secondWall.elementId && glass.elementId);
+  assert.notEqual(wall.elementId, secondWall.elementId);
+  assert.equal(frame.elementId, glass.elementId);
+  assert.equal(glass.hostElementId, wall.elementId);
+  assert.equal(frame.hostElementId, wall.elementId);
+  assert.equal(secondGlass.hostElementId, secondWall.elementId);
+  assert.equal(door.hostElementId, undefined);
+  const geometric = await collectCfdInput({ ...options, sealOpenings: false }, new AbortController().signal);
+  assert.ok(geometric.source.parts.every(part => part.hostElementId === undefined));
+  assert.deepEqual(geometric.source.indices, source.indices);
+
+  useViewerStore.setState({ hiddenEntities: new Set([1001]) });
+  const visible = await collectCfdInput(options, new AbortController().signal);
+  assert.equal(visible.source.parts.filter(part => part.hostElementId !== undefined).length, 2);
+  assert.equal(visible.source.parts[5].hostElementId, undefined);
+});
+
+it('uses edited IfcRelVoidsElement and IfcRelFillsElement endpoints and rejects ambiguous or deleted links', async () => {
+  const a = await facade('a', 0);
+  const view = new MutablePropertyView(null, 'a'), editor = new StoreEditor(a.ifcDataStore, view);
+  useViewerStore.setState({ ...fixtureModels(a), mutationViews: new Map([['a', view]]) });
+  const collect = () => collectCfdInput({ ...options, modelIds: ['a'] }, new AbortController().signal);
+  const initial = await collect();
+  editor.setPositionalAttribute(7, 4, '#2');
+  editor.setPositionalAttribute(6, 5, '#4');
+  assert.ok(!initial.current(useViewerStore.getState()));
+  const [glass, , , otherWall, door] = (await collect()).source.parts;
+  assert.equal(glass.hostElementId, undefined);
+  assert.ok(otherWall.elementId);
+  assert.equal(door.hostElementId, otherWall.elementId);
+  editor.addEntity('IfcRelVoidsElement', ['0000000000000000000008', null, null, null, '#1', '#5']);
+  assert.equal((await collect()).source.parts[4].hostElementId, undefined);
+  view.deleteEntity(7);
+  const { parts } = (await collect()).source;
+  assert.equal(parts[4].hostElementId, parts[1].elementId);
+  view.deleteEntity(5);
+  assert.equal((await collect()).source.parts[4].hostElementId, undefined);
 });
 
 it('honours source selection, global hide and hidden models without leaking a second model', async () => {
