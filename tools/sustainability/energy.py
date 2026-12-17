@@ -9,7 +9,7 @@ from topologicpy.Face import Face
 from topologicpy.Vertex import Vertex
 from topologicpy.Wire import Wire
 
-from axes import EPS, from_axes, number
+from axes import EPS, align_storey_faces, from_axes, number
 from brep_spaces import from_meshes
 from gbxml import export
 
@@ -28,7 +28,8 @@ def topology_volume(room):
         return Face.ByWires(wire(geometry.boundary), [wire(h) for h in geometry.holes or []], silent=True)
 
     faces = [convert(face.geometry) for face in room.faces]
-    cell = Cell.ByFaces(faces, silent=True) if all(faces) else None
+    # Sew split faces at the same tolerance used to intersect them in Honeybee.
+    cell = Cell.ByFaces(faces, tolerance=EPS, silent=True) if all(faces) else None
     if not cell:
         raise ValueError(f"{room.display_name}: TopologicPy could not close this room. Check boundaries and wall ends.")
     volume = Cell.Volume(cell)
@@ -91,7 +92,7 @@ def summarize(model, report):
             surfaces.append(dict(id=f"Surface{len(surfaces) + 1}", kind="Shade", adjacent=[],
                                  points=points(Face3D(boundary))))
     count = sum(len(s["adjacent"]) == 2 for s in surfaces)
-    report.append(f"TopologicPy verified {len(zones)} solid volumes. Honeybee matched {count} shared boundaries.")
+    report.insert(0, f"TopologicPy verified {len(zones)} solid volumes. Honeybee matched {count} shared boundaries.")
     if count == 0 and len(zones) > 1:
         report.append("No coincident room boundaries. Check gaps between IfcSpace solids or try wall axes.")
     return zones, surfaces
@@ -123,6 +124,8 @@ def build(source):
     model.check_rooms_solid()
     model.check_room_volume_collisions()
     model.solve_adjacency(intersect=True, overwrite=True, remove_mismatched_sub_faces=False, tolerance=EPS)
+    if source.get("hbjson") is None and source.get("spaceMeshes") is None:
+        align_storey_faces(model, report)
     model.check_all()
     zones, surfaces = summarize(model, report)
     if len(report) > 100:

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """Build storey prisms from noded wall centrelines, retaining host metadata."""
 import math
-from shapely import LineString, Point, STRtree, union_all
+from itertools import combinations
+from shapely import LinearRing, LineString, Point, STRtree, union_all
 from shapely.ops import polygonize_full
 from shapely.geometry.polygon import orient
 from honeybee.aperture import Aperture
@@ -187,3 +188,61 @@ def from_axes(storeys, tolerance, report):
     if not rooms:
         raise ValueError("No closed rooms found. Connect the wall axes, check the selected level or adjust the gap tolerance.")
     return rooms
+
+
+def _shared_floor(first, second):
+    """Return one outline for two opposite, effectively coincident storey faces."""
+    if {first.type.name, second.type.name} != {"Floor", "RoofCeiling"}:
+        return None
+    if any(f.has_sub_faces or f.geometry.has_holes for f in (first, second)):
+        return None
+    if max(first.max.z, second.max.z) - min(first.min.z, second.min.z) > 1e-8:
+        return None
+
+    # Honeybee can remove different nearly collinear points when walking the
+    # same ring in reverse. Use the simpler outline for both sides of the slab.
+    a, b = (f.geometry.remove_colinear_vertices(EPS) for f in (first, second))
+    if len(a) == len(b):
+        return None
+    common = a if len(a) < len(b) else b.flip()
+    # Check entire edges in both directions, including after simplification.
+    # The wall-end extension distance has no bearing on this 1 mm limit.
+    rings = [LinearRing([(p.x, p.y) for p in g.boundary])
+             for g in (first.geometry, second.geometry, common)]
+    for left, right in combinations(rings, 2):
+        if not (left.buffer(EPS + 1e-9).covers(right) and right.buffer(EPS + 1e-9).covers(left)):
+            return None
+    return common
+
+
+def align_storey_faces(model, report):
+    """Repair only mismatched horizontal pairs created by wall-axis extrusion."""
+    issues = model.check_matching_adjacent_areas(raise_exception=False, detailed=True)
+    if not issues:
+        return
+    faces = {f.identifier: f for f in model.faces}
+    replacements = {}
+    for issue in issues:
+        if issue["element_type"] != "Face":
+            continue
+        first, second = (faces[key] for key in issue["element_id"])
+        common = _shared_floor(first, second)
+        if common is not None:
+            replacements[first.identifier] = common
+            replacements[second.identifier] = common.flip()
+    if not replacements:
+        return
+
+    # Face geometry is read-only. Rebuild only affected rooms to refresh their
+    # solids without cleaning unrelated faces, openings or host metadata.
+    rooms = list(model.rooms)
+    for i, room in enumerate(rooms):
+        if any(f.identifier in replacements for f in room.faces):
+            data = room.to_dict()
+            for face in data["faces"]:
+                if face["identifier"] in replacements:
+                    face["geometry"] = replacements[face["identifier"]].to_dict()
+            rooms[i] = Room.from_dict(data, EPS)
+    model.rooms = rooms
+    count = len(replacements) // 2
+    report.insert(0, f"Aligned {count} shared floor outline{'s' if count > 1 else ''} within 1 mm.")
