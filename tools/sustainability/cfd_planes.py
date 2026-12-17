@@ -64,6 +64,11 @@ def source_planes(positions, indices, parts, tolerance, gap, budget):
     triangles, normals = triangles[keep], normals[keep]
     if not len(triangles):
         raise ValueError("No non-vertical source faces define an enclosed building. Include roofs or slabs.")
+    # Browser workers can finish identical mesh batches in different orders.
+    # Canonicalize by geometry before choosing a representative in each
+    # near-coplanar cluster or overlaying its triangles.
+    order = np.lexsort(triangles.reshape(len(triangles), 9).T[::-1])
+    triangles, normals = triangles[order], normals[order]
     hidden = interior_triangles(triangles, normals, budget)
     triangles, normals = triangles[~hidden], normals[~hidden]
     coefficients = np.column_stack((-normals[:, :2] / normals[:, 2, None],

@@ -53,6 +53,16 @@ class CfdTests(unittest.TestCase):
         np.testing.assert_array_equal(points.max(axis=0), [2, 2, 2])
         self.assertEqual(set(np.unique(points)), {0, 2})
 
+    def test_near_coplanar_roof_heights_do_not_depend_on_mesh_arrival_order(self):
+        a = cube()
+        b = cube((4, 0, 0), (6, 2, 2.002))
+        outputs = [build(dict(combine(*meshes), detailTolerance=.05)) for meshes in [(a, b), (b, a)]]
+        for result in outputs:
+            self.assert_closed(result)
+        roofs = [max(result["positions"][2::3]) for result in outputs]
+        self.assertEqual(roofs[0], roofs[1])
+        self.assertEqual(outputs[0]["diagnostics"]["volume"], outputs[1]["diagnostics"]["volume"])
+
     def test_manual_area_filter_controls_small_rooftop_volumes(self):
         source = combine(cube(), cube((.25, .25, 2), (.75, .75, 3)))
         self.assert_closed(build(source), 8.25)
