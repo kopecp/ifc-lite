@@ -92,6 +92,11 @@ export const wallReviewEn = {
   'wallReview.ai': 'Enhance with local AI (D-FINE)',
   'wallReview.device': 'Analysis device',
   'wallReview.deviceAuto': 'Auto (prefer GPU)',
+  'wallReview.deviceGpu': 'GPU',
+  'wallReview.deviceCpu': 'CPU',
+  'wallReview.metres': '{n} m',
+  'wallReview.lambdaUnit': 'λ W/(m·K)',
+  'wallReview.lambdaSymbol': 'λ',
   'wallReview.duplicate': 'An axis with these endpoints already exists.',
   'wallReview.resume': 'Resume saved review',
 } as const;

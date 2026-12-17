@@ -8,7 +8,7 @@ import type { WallLayer } from '@/lib/sustainability/review-geometry';
 
 export function WallLayers({ layers, thickness, onApply }: { layers?: readonly WallLayer[]; thickness: number; onApply: (layers?: readonly WallLayer[]) => void }) {
   const { t } = useTranslation();
-  const [rows, setRows] = useState(() => (layers ?? [{ name: 'Layer 1', thickness }]).map(layer => ({
+  const [rows, setRows] = useState(() => (layers ?? [{ name: t('wallReview.layerNumber', { n: 1 }), thickness }]).map(layer => ({
     id: crypto.randomUUID(), name: layer.name, width: String(Math.round(layer.thickness * 10000) / 100), lambda: layer.conductivity === undefined ? '' : String(layer.conductivity),
   })));
   const [error, setError] = useState('');
@@ -33,7 +33,8 @@ export function WallLayers({ layers, thickness, onApply }: { layers?: readonly W
           value={row.name} onChange={event => update(row.id, { name: event.target.value })} />
         <input aria-label={t('wallReview.layerWidth', { n: i + 1 })} className="min-w-0 rounded border bg-background px-1" type="number" min={0.1} max={2000} step="any" required
           value={row.width} onChange={event => update(row.id, { width: event.target.value })} />
-        <input aria-label={t('wallReview.layerLambda', { n: i + 1 })} title="λ W/(m·K)" placeholder="λ" className="min-w-0 rounded border bg-background px-1" type="number" min={0.001} max={1000} step="any"
+        <input aria-label={t('wallReview.layerLambda', { n: i + 1 })} title={t('wallReview.lambdaUnit')} placeholder={t('wallReview.lambdaSymbol')}
+          className="min-w-0 rounded border bg-background px-1" type="number" min={0.001} max={1000} step="any"
           value={row.lambda} onChange={event => update(row.id, { lambda: event.target.value })} />
         <button type="button" className="px-1" disabled={rows.length === 1} aria-label={t('wallReview.removeLayer', { n: i + 1 })}
           onClick={() => setRows(previous => previous.filter(item => item.id !== row.id))}>×</button>

@@ -47,7 +47,8 @@ function Settings({ onRun }: { onRun: (settings: DetectionSettings) => void }) {
       <Button type="submit" size="sm" variant="outline">{t('wallReview.analyse')}</Button>
       <label className="flex items-center gap-2"><input type="checkbox" name="ai" defaultChecked={defaults.ai} />{t('wallReview.ai')}</label>
       <label>{t('wallReview.device')}<select name="device" defaultValue="auto" className="ml-2 h-8 rounded border bg-background px-2">
-        <option value="auto">{t('wallReview.deviceAuto')}</option><option value="gpu">GPU</option><option value="cpu">CPU</option>
+        <option value="auto">{t('wallReview.deviceAuto')}</option>
+        <option value="gpu">{t('wallReview.deviceGpu')}</option><option value="cpu">{t('wallReview.deviceCpu')}</option>
       </select></label>
     </form>
     <p className="mt-1 text-muted-foreground">{t('wallReview.rerun')}</p>

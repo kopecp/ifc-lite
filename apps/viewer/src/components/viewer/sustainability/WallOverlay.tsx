@@ -152,7 +152,7 @@ export function WallOverlay({ canvas, size, walls, selected, tool, thickness, sn
         {ruler && <g pointerEvents="none"><line x1={ruler[0][0] * width} y1={ruler[0][1] * height} x2={ruler[1][0] * width} y2={ruler[1][1] * height}
           stroke="#b000b5" strokeWidth="2" vectorEffect="non-scaling-stroke" /><text x={(ruler[0][0] + ruler[1][0]) / 2 * width}
           y={(ruler[0][1] + ruler[1][1]) / 2 * height - height * 0.01} fontSize={width * 0.015 * 100 / zoom} fill="#b000b5"
-          stroke="white" strokeWidth={2 * 100 / zoom} paintOrder="stroke">{distance(ruler[0], ruler[1], size).toFixed(3)} m</text></g>}
+          stroke="white" strokeWidth={2 * 100 / zoom} paintOrder="stroke">{t('wallReview.metres', { n: distance(ruler[0], ruler[1], size).toFixed(3) })}</text></g>}
         {labels.map((label, index) => <g key={index} pointerEvents={tool === 'select' ? 'auto' : 'none'} onPointerDown={event => { event.stopPropagation(); onLabel(label); }} className="cursor-pointer">
           <line x1={label.start[0] * width} y1={label.start[1] * height} x2={label.end[0] * width} y2={label.end[1] * height}
             stroke={label.source === 'pdf' ? '#854d0e' : '#6d28d9'} strokeWidth="8" strokeOpacity="0.35" vectorEffect="non-scaling-stroke" /><title>{label.text}</title></g>)}
@@ -165,6 +165,6 @@ export function WallOverlay({ canvas, size, walls, selected, tool, thickness, sn
           fill="none" stroke="#b000b5" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
       </svg></div></div>
     <p className="text-muted-foreground">{t('wallReview.editHint')}</p>
-    {ruler && <output aria-label={t('wallReview.measured')}>{distance(ruler[0], ruler[1], size).toFixed(3)} m</output>}
+    {ruler && <output aria-label={t('wallReview.measured')}>{t('wallReview.metres', { n: distance(ruler[0], ruler[1], size).toFixed(3) })}</output>}
   </div>;
 }
