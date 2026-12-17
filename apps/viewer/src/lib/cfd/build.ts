@@ -7,7 +7,9 @@ import type { CfdResult, CfdSource } from './types';
 import { encodeCfdSource } from './transport';
 
 export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Promise<CfdResult> {
-  const body = encodeCfdSource(source);
+  // Blob uploads avoid Chromium's inspector duplicating the entire binary
+  // request as a string when DevTools or a test session observes the page.
+  const body = new Blob([encodeCfdSource(source)], { type: 'application/octet-stream' });
   const result = await requestAnalysis<CfdResult>('cfd', body, signal);
   const numbers = (value: unknown): value is number[] => Array.isArray(value)
     && value.every(n => typeof n === 'number' && Number.isFinite(n));
@@ -23,7 +25,8 @@ export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Pro
     || !Array.isArray(result.diagnostics.warnings) || result.diagnostics.warnings.some(w => typeof w !== 'string')) {
     throw new Error(t('cfd.invalidResult'));
   }
-  for (const key of ['volume', 'area', 'outputTriangles', 'components', 'boundaryEdges', 'nonManifoldEdges', 'orientationErrors'] as const) {
+  for (const key of ['volume', 'area', 'outputTriangles', 'components', 'boundaryEdges', 'nonManifoldEdges',
+    'nonManifoldVertices', 'degenerateTriangles', 'orientationErrors'] as const) {
     if (!Number.isFinite(result.diagnostics[key]) || result.diagnostics[key] < 0) throw new Error(t('cfd.invalidResult'));
   }
   return result;

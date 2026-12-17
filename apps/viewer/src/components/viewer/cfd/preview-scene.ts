@@ -43,6 +43,7 @@ export function createShellScene(container: HTMLElement, result: CfdMesh, source
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(centre);
   controls.update();
+  controls.saveState();
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   container.append(renderer.domElement);
   const render = () => renderer.render(scene, camera);

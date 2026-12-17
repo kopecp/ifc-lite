@@ -16,6 +16,7 @@ export interface CfdDiagnostics {
   units: 'm'; axes: 'IFC Z-up'; algorithm: 'planar-envelope'; detailTolerance: number; gapTolerance: number;
   inputTriangles: number; outputTriangles: number; outputVertices: number;
   boundaryEdges: number; nonManifoldEdges: number; orientationErrors: number;
+  nonManifoldVertices: number; degenerateTriangles: number;
   watertight: boolean; components: number; volume: number; area: number;
   sectionCount: number; sourcePlanes: number; provenInteriorTriangles: number; excludedTriangles: number; excludedClasses: Record<string, number>; reconstructedFaces: number;
   selfIntersections: 'not_checked'; warnings: string[];

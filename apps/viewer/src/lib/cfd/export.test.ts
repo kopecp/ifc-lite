@@ -11,6 +11,7 @@ function tetrahedron(): CfdResult {
     indices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3], origin: [500000, 6000000, 100],
     diagnostics: { units: 'm', axes: 'IFC Z-up', algorithm: 'planar-envelope', detailTolerance: .05, gapTolerance: .1, inputTriangles: 4,
       outputTriangles: 4, outputVertices: 4, boundaryEdges: 0, nonManifoldEdges: 0, orientationErrors: 0,
+      nonManifoldVertices: 0, degenerateTriangles: 0,
       watertight: true, components: 1, volume: 1 / 6, area: 2, sectionCount: 1, sourcePlanes: 4, provenInteriorTriangles: 0, excludedTriangles: 0, excludedClasses: {}, reconstructedFaces: 4, selfIntersections: 'not_checked', warnings: [] } };
 }
 

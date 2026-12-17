@@ -49,7 +49,8 @@ export function ShellPreview({ input, result, onBack }: { input: CfdInput; resul
         <p className={report.watertight ? 'text-emerald-700' : 'text-destructive'}>{t(report.watertight ? 'cfd.closed' : 'cfd.failed')}</p>
         <dl className="grid grid-cols-[1fr_auto] gap-2">
           {([['cfd.input', report.inputTriangles], ['cfd.planes', report.sourcePlanes], ['cfd.triangles', report.outputTriangles], ['cfd.volume', report.volume], ['cfd.components', report.components],
-            ['cfd.boundaryEdges', report.boundaryEdges], ['cfd.nonManifold', report.nonManifoldEdges], ['cfd.orientation', report.orientationErrors]] as const)
+            ['cfd.boundaryEdges', report.boundaryEdges], ['cfd.nonManifold', report.nonManifoldEdges],
+            ['cfd.vertices', report.nonManifoldVertices], ['cfd.degenerate', report.degenerateTriangles], ['cfd.orientation', report.orientationErrors]] as const)
             .map(([key, value]) => <div key={key} className="contents"><dt>{t(key)}</dt><dd className="text-right tabular-nums">{fmt(value)}{key === 'cfd.volume' ? ' m³' : ''}</dd></div>)}
         </dl>
         {report.excludedTriangles > 0 && <details>

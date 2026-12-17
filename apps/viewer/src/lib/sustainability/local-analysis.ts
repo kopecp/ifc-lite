@@ -1,8 +1,8 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/** Only explicit OCR / AI / energy commands can send data to the local companion. */
-export async function requestAnalysis<T>(route: string, body: string | ArrayBuffer, signal: AbortSignal): Promise<T> {
+/** Only explicit analysis commands can send data to the local companion. */
+export async function requestAnalysis<T>(route: string, body: string | ArrayBuffer | Blob, signal: AbortSignal): Promise<T> {
   signal.throwIfAborted();
   const response = await fetch('http://127.0.0.1:8766/v1/' + route, {
     method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',

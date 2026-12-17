@@ -112,9 +112,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url = urlsplit(self.path)
             length = int(self.headers.get("Content-Length", "0"))
-            expected = "application/json" if url.path in ("/v1/energy", "/v1/cfd") else "application/octet-stream"
-            if not 0 < length <= MAX_BYTES or self.headers.get("Content-Type") != expected:
-                return self.reply(413, "Request format or size exceeds the local limit (40 MiB).")
+            expected = "application/json" if url.path == "/v1/energy" else "application/octet-stream"
+            maximum = 512 * 1024**2 if url.path == "/v1/cfd" else MAX_BYTES
+            if not 0 < length <= maximum or self.headers.get("Content-Type") != expected:
+                return self.reply(413, f"Request format or size exceeds the local limit ({maximum // 1024**2} MiB).")
             params = options(url.path, url.query, length)
             payload = self.rfile.read(length)
             if len(payload) != length:

@@ -30,6 +30,8 @@ export const cfdEn = {
   'cfd.components': 'Separate surfaces',
   'cfd.boundaryEdges': 'Open edges',
   'cfd.nonManifold': 'Non-manifold edges',
+  'cfd.vertices': 'Non-manifold vertices',
+  'cfd.degenerate': 'Degenerate triangles',
   'cfd.orientation': 'Orientation errors',
   'cfd.closed': 'Closed surface verified by edge incidence',
   'cfd.failed': 'Surface validation failed. Export is disabled.',
