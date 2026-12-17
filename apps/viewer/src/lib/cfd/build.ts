@@ -1,0 +1,26 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { requestAnalysis } from '@/lib/sustainability/local-analysis';
+import { resolve as t } from '@/i18n/registry';
+import type { CfdResult, CfdSource } from './types';
+
+export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Promise<CfdResult> {
+  const body = JSON.stringify(source);
+  if (new TextEncoder().encode(body).length > 32 * 1024 * 1024) throw new Error(t('cfd.tooLarge'));
+  const result = await requestAnalysis<CfdResult>('cfd', body, signal);
+  const numbers = (value: unknown): value is number[] => Array.isArray(value)
+    && value.every(n => typeof n === 'number' && Number.isFinite(n));
+  if (!result || result.version !== 1 || !numbers(result.positions) || result.positions.length % 3
+    || !numbers(result.indices) || !result.indices.length || result.indices.length % 3 || result.indices.length > 1_200_000
+    || result.indices.some(i => !Number.isInteger(i) || i < 0 || i >= result.positions.length / 3)
+    || !numbers(result.origin) || result.origin.length !== 3 || !result.diagnostics
+    || typeof result.diagnostics.watertight !== 'boolean'
+    || !Array.isArray(result.diagnostics.warnings) || result.diagnostics.warnings.some(w => typeof w !== 'string')) {
+    throw new Error(t('cfd.invalidResult'));
+  }
+  for (const key of ['volume', 'area', 'outputTriangles', 'components', 'boundaryEdges', 'nonManifoldEdges', 'orientationErrors'] as const) {
+    if (!Number.isFinite(result.diagnostics[key]) || result.diagnostics[key] < 0) throw new Error(t('cfd.invalidResult'));
+  }
+  return result;
+}

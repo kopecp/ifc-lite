@@ -1,0 +1,60 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { expect, test } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+test.skip(process.env.IFC_LITE_ANALYSIS_E2E !== '1', 'Start the local analysis service and set IFC_LITE_ANALYSIS_E2E=1.');
+
+test('Archicad FZK house → validated exterior CFD surface → metric STL', async ({ page }, info) => {
+  const file = join(process.cwd(), 'apps/viewer/public/_fixtures/AC20-FZK-Haus.ifc');
+  test.skip(!existsSync(file), 'The real IFC fixture is absent. Run pnpm fixtures and stage AC20-FZK-Haus.ifc.');
+  await page.setViewportSize({ width: 1550, height: 980 });
+  await page.goto('/');
+  await page.locator('#file-input-open').setInputFiles(file);
+  await page.waitForFunction(() => {
+    const state = globalThis.__ifc_lite_viewer_store__?.getState();
+    return !!state && !state.loading && !state.geometryStreamingActive && state.models.size === 1
+      && [...state.models.values()].every(model => model.ifcDataStore && model.loadState === 'complete');
+  }, undefined, { timeout: 30000 });
+  await page.getByRole('tab', { name: 'CFD', exact: true }).click();
+  await page.locator('[data-command-id="cfd:shell"]').first().click();
+  const dialog = page.getByRole('dialog', { name: 'External CFD shell' });
+  await dialog.getByRole('spinbutton', { name: 'Detail size (m)' }).fill('0.4');
+  await dialog.getByRole('spinbutton', { name: 'Gap closing radius (m)' }).fill('0.4');
+  const response = page.waitForResponse(item => item.url().endsWith('/v1/cfd') && item.request().method() === 'POST');
+  await dialog.getByRole('button', { name: 'Generate preview' }).click();
+  const actual = await response;
+  expect(actual.ok(), await actual.text()).toBe(true);
+  const result = await actual.json();
+  expect(result.diagnostics.watertight).toBe(true);
+  expect(result.diagnostics.boundaryEdges).toBe(0);
+  expect(result.diagnostics.nonManifoldEdges).toBe(0);
+  expect(result.diagnostics.orientationErrors).toBe(0);
+  expect(result.diagnostics.volume).toBeGreaterThan(0);
+  expect(result.diagnostics.selfIntersections).toBe('not_checked');
+  await writeFile(info.outputPath('diagnostics.json'), JSON.stringify(result.diagnostics, null, 2));
+  await expect(dialog.getByRole('button', { name: 'Export STL' })).toBeEnabled();
+  const canvas = dialog.locator('canvas');
+  await expect(canvas).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath('cfd-shell.png') });
+  const before = await canvas.screenshot();
+  await dialog.getByRole('checkbox', { name: 'Show source edges' }).check();
+  await expect.poll(async () => before.equals(await canvas.screenshot())).toBe(false);
+  await dialog.screenshot({ path: info.outputPath('cfd-source-comparison.png') });
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export STL' }).click()]);
+  const bytes = await readFile(await download.path());
+  await download.saveAs(info.outputPath('cfd-fzk.stl'));
+  expect(bytes.readUInt32LE(80)).toBe(result.diagnostics.outputTriangles);
+  expect(bytes.length).toBe(84 + result.diagnostics.outputTriangles * 50);
+  const [report] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save geometry report' }).click()]);
+  const metadata = JSON.parse(await readFile(await report.path(), 'utf8'));
+  await report.saveAs(info.outputPath('cfd-fzk.json'));
+  expect(metadata.origin).toHaveLength(3);
+  expect(metadata.sources).toHaveLength(1);
+  expect(metadata.diagnostics.units).toBe('m');
+  await dialog.getByRole('button', { name: 'Change settings' }).click();
+  await expect(dialog.getByRole('button', { name: 'Export STL' })).toHaveCount(0);
+});

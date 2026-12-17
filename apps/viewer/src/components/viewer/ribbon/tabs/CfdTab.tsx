@@ -7,8 +7,9 @@ import { RibbonGroup, RibbonGroupDivider, RibbonSmallStack } from '../primitives
 import { EngineeringCommandButton as Command } from './EngineeringCommandButton';
 import { EngineeringExports } from './EngineeringExports';
 import { EngineeringGuide } from './EngineeringGuide';
+import { ShellButton } from '../../cfd/ShellButton';
 
-/** Preparation only: source exports are never described as validated CFD shells. */
+/** External shells are previewed separately from original source exports. */
 export function CfdTab() {
   const { t } = useTranslation();
   return <>
@@ -22,6 +23,8 @@ export function CfdTab() {
         <Command commandId="file:save-federation-setup" icon={SaveFederationSetup} />
       </RibbonSmallStack>
     </RibbonGroup>
+    <RibbonGroupDivider />
+    <RibbonGroup label={t('engineering.cfd.shell')}><ShellButton /></RibbonGroup>
     <RibbonGroupDivider />
     <RibbonGroup label={t('engineering.cfd.export')}>
       <RibbonSmallStack><EngineeringExports formats={['ifc', 'glb']} /></RibbonSmallStack>

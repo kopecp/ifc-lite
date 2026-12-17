@@ -36,6 +36,9 @@ def run(route, options, payload):
     if route == "/v1/energy":
         from energy import build
         return build(json.loads(payload))
+    if route == "/v1/cfd":
+        from cfd import build
+        return build(json.loads(payload))
     raise ValueError("Unknown job.")
 
 

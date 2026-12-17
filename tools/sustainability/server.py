@@ -16,13 +16,13 @@ ROOT = Path(__file__).resolve().parents[2]
 ADDRESS = "127.0.0.1", 8766
 BUSY = threading.BoundedSemaphore(2)
 MAX_BYTES = 40 * 1024**2
-ROUTES = {"/v1/ocr", "/v1/ai", "/v1/energy"}
+ROUTES = {"/v1/ocr", "/v1/ai", "/v1/energy", "/v1/cfd"}
 PORTS = {5173, 4173, int(os.environ.get("IFC_LITE_VIEWER_PORT", "5173"))}
 ORIGINS = {f"http://{name}:{port}" for name in ("127.0.0.1", "localhost") for port in PORTS}
 
 
 def options(route, query, length):
-    if route == "/v1/energy":
+    if route in ("/v1/energy", "/v1/cfd"):
         return {}
     args = parse_qs(query, max_num_fields=7)
     width, height = (int(args[key][0]) for key in ("width", "height"))
@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url = urlsplit(self.path)
             length = int(self.headers.get("Content-Length", "0"))
-            expected = "application/json" if url.path == "/v1/energy" else "application/octet-stream"
+            expected = "application/json" if url.path in ("/v1/energy", "/v1/cfd") else "application/octet-stream"
             if not 0 < length <= MAX_BYTES or self.headers.get("Content-Type") != expected:
                 return self.reply(413, "Request format or size exceeds the local limit (40 MiB).")
             params = options(url.path, url.query, length)

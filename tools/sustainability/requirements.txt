@@ -6,3 +6,5 @@ lxml==6.0.2
 rapidocr-onnxruntime==1.4.4
 numpy==2.2.6
 honeybee-core==1.64.93
+scipy==1.17.1
+scikit-image==0.26.0

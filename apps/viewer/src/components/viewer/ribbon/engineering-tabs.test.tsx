@@ -183,13 +183,13 @@ describe('Sustainability manual workflow', () => {
 });
 
 describe('CFD source preparation', () => {
-  it('opens the real hierarchy and distinguishes source export from unimplemented shell generation', async () => {
+  it('opens the real hierarchy and distinguishes source export from the CFD shell preview', async () => {
     useViewerStore.getState().setLeftPanelCollapsed(true);
     const ui = render(<RibbonToolbar />);
     await openTab(ui, 'CFD');
     click(button(ui, 'panel:tree'));
     assert.equal(useViewerStore.getState().leftPanelCollapsed, false);
-    assert.match(ui.textContent ?? '', /External envelope generation is not implemented yet/);
+    assert.ok(button(ui, 'cfd:shell'));
     assert.ok(ui.querySelector('[data-export-command="glb"]'));
     click(button(ui, 'cfd:workflow'));
     const dialog = document.querySelector('[role="dialog"]');
