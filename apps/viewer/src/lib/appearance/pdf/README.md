@@ -88,3 +88,18 @@ adapter itself decides nothing about fidelity. It never rasterizes a vector job.
 Original source bytes remain attached to their owner, and document/page cleanup
 uses the same `finally` path as inspect/raster jobs. See the
 [canonical preparation contract](../../../../../../docs/architecture/pdf-vector-annotations.md#bounded-graphics-state-preparation).
+
+The worker's `text` job reads embedded PDF text without rasterization or OCR.
+`PdfAppearanceSource.text(pageNumber, { signal })` retains native PDF baseline
+coordinates and page identity; the saved raster recipe supplies crop, rotation
+and calibration when matching a label to a drawing. Streaming extraction is
+limited to 20,000 items, 500,000 characters and 4,096 characters per run, with
+the existing worker timeout and cancellation. Bytes and passwords retain their
+existing session ownership. Text extraction does not establish paint visibility
+or the meaning of arbitrary dimensions.
+
+Sustainability's optional wall-label evidence accepts explicit thickness labels
+such as `gr. 25 cm` or `ściana 20 cm`, including closely adjacent text fragments.
+It associates a label only with a uniquely nearest proposal inside the search
+distance; cropped-off labels and bare dimensions are excluded. This evidence
+never changes proposed thicknesses or writes IFC entities.

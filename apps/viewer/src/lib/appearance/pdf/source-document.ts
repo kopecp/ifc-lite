@@ -18,6 +18,7 @@ import {
   type PdfRasterRequest,
 } from './types.js';
 import type { PdfVectorPage, PdfVectorRequest } from './vector-types.js';
+import type { PdfTextPage } from './text-types.js';
 const documentBytes = new WeakMap<object, number>();
 const maxDocumentBytes = 128 * 1024 * 1024;
 export interface PdfDerivedAppearance {
@@ -194,6 +195,20 @@ export class PdfAppearanceSource<B extends AppearanceBitmap = ImageBitmap> {
       || result.page.modelMetresFromPdf.some((value, index) => value !== expected.modelMetresFromPdf[index])
       || !clipMatches) {
       throw new PdfAppearanceError('invalid-pdf', 'PDF vector result does not match its retained source and calibration.');
+    }
+    return result.page;
+  }
+  /** Read embedded text using the same cancellable, session-owned PDF worker. */
+  async text(pageNumber: number, options: { signal?: AbortSignal } = {}): Promise<PdfTextPage> {
+    this.check();
+    options.signal?.throwIfAborted();
+    const revision = ++this.revision;
+    const result = await this.worker.run(this.bytes, { kind: 'text', request: { pageNumber } }, { ...options, password: this.password });
+    this.check();
+    options.signal?.throwIfAborted();
+    if (revision !== this.revision) throw new PdfAppearanceError('cancelled', 'PDF source operation changed.');
+    if (result.kind !== 'text' || result.page.pdfSha256 !== this.id || result.page.page.pageNumber !== pageNumber) {
+      throw new PdfAppearanceError('invalid-pdf', 'PDF text does not match its retained source and page.');
     }
     return result.page;
   }

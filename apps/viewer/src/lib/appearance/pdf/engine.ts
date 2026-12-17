@@ -5,6 +5,7 @@ import type { getDocument, RenderTask } from 'pdfjs-dist';
 import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api.js';
 import { decodePdfVectorPage, type PdfVectorDecoder } from './vector-adapter.js';
 import { pageInfo, rasterRecipe } from './raster-recipe.js';
+import { decodePdfTextPage } from './text.js';
 import {
   PDF_LIMITS,
   PdfAppearanceError,
@@ -105,6 +106,7 @@ export async function runPdfJob(
           pageCount: document.numPages,
           page: pageInfo(page),
         };
+      if (job.kind === 'text') return { kind: 'text', page: await decodePdfTextPage(page, source, options.signal) };
       if (job.kind === 'vectors') {
         if (!backend.vectorDecoder) throw new PdfAppearanceError('unsupported', 'PDF vector decoding is unavailable.');
         // Optional-content visibility is a document setting; the adapter resolves it per marked-content scope.
