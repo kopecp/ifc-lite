@@ -25,6 +25,8 @@ export const RIBBON_TABS: { id: RibbonTabId; labelKey: TranslationKey; commands?
   { id: 'elements', labelKey: 'ribbon.tab.elements' },
   { id: 'analyze', labelKey: 'ribbon.tab.analyze' },
   { id: 'author', labelKey: 'ribbon.tab.author', commands: Object.values(AUTHOR_GROUPS).flat() },
+  { id: 'sustainability', labelKey: 'ribbon.tab.sustainability' },
+  { id: 'cfd', labelKey: 'ribbon.tab.cfd' },
 ];
 
 export function availableRibbonTabs(): typeof RIBBON_TABS {

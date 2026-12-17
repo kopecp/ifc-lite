@@ -62,6 +62,8 @@ const CHUNK_LABEL_KEYS = {
   'Elements tab': 'ribbon.tab.elements',
   'Analyze tab': 'ribbon.tab.analyze',
   'Author tab': 'ribbon.tab.author',
+  'Sustainability tab': 'ribbon.tab.sustainability',
+  'CFD tab': 'ribbon.tab.cfd',
   'Bulk Property Editor': 'bulkPropertyEditor.title',
   'Data Connector': 'dataConnector.dialogTitle',
   'Compare models': 'comparePanel.panel.title',

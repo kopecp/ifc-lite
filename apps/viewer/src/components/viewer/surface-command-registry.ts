@@ -18,6 +18,7 @@ import { openSettings } from '@/lib/settings/open-settings';
 import type { Command } from './commandPaletteSearch';
 import { CAMERA_ORIENTATION_COMMANDS } from './surface-commands-camera-orientations';
 import { LOAD_SURFACE_COMMANDS } from './surface-commands-load';
+import { ENGINEERING_SURFACE_COMMANDS } from './surface-commands-engineering';
 import { MODEL_EDIT_SURFACE_COMMANDS } from './surface-commands-model-edit';
 import { DESTINATION_SURFACE_COMMANDS } from './surface-commands-destinations';
 import { TOOL_SURFACE_COMMANDS } from './surface-commands-tools';
@@ -208,6 +209,7 @@ type SurfaceCommandEntry =
   | (typeof FILE_AND_VIEW_SURFACE_COMMANDS)[number]
   | (typeof CAMERA_ORIENTATION_COMMANDS)[number]
   | (typeof LOAD_SURFACE_COMMANDS)[number]
+  | (typeof ENGINEERING_SURFACE_COMMANDS)[number]
   | (typeof MODEL_EDIT_SURFACE_COMMANDS)[number]
   | (typeof DESTINATION_SURFACE_COMMANDS)[number]
   | (typeof TOOL_SURFACE_COMMANDS)[number]
@@ -230,6 +232,7 @@ export const SURFACE_COMMANDS: readonly (SurfaceCommandDefinition & { id: Surfac
   ...FILE_AND_VIEW_SURFACE_COMMANDS,
   ...CAMERA_ORIENTATION_COMMANDS,
   ...LOAD_SURFACE_COMMANDS,
+  ...ENGINEERING_SURFACE_COMMANDS,
   ...DESTINATION_SURFACE_COMMANDS,
   ...TOOL_SURFACE_COMMANDS,
   ...MODEL_EDIT_SURFACE_COMMANDS,

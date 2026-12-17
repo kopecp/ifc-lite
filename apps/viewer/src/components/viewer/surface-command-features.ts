@@ -46,6 +46,7 @@ export const COMMAND_FEATURE: Readonly<Partial<Record<SurfaceCommandId, FeatureI
   'view:move-georef': ['edit.placement', 'edit.model'],
 
   'file:new-blank': 'edit.model',
+  'model:pdf-reference': ['edit.model', PANEL_FEATURE.appearance],
   'tool:edit-mode': 'edit.model',
   'context:delete': 'edit.model',
 

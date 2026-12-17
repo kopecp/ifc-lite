@@ -49,6 +49,8 @@ const ViewTab = lazyChunk(() => import('./tabs/ViewTab').then(({ ViewTab }) => (
 const ElementsTab = lazyChunk(() => import('./tabs/ElementsTab').then(({ ElementsTab }) => ({ default: ElementsTab })));
 const AnalyzeTab = lazyChunk(() => import('./tabs/AnalyzeTab').then(({ AnalyzeTab }) => ({ default: AnalyzeTab })));
 const AuthorTab = lazyChunk(() => import('./tabs/AuthorTab').then(({ AuthorTab }) => ({ default: AuthorTab })));
+const SustainabilityTab = lazyChunk(() => import('./tabs/SustainabilityTab').then(({ SustainabilityTab }) => ({ default: SustainabilityTab })));
+const CfdTab = lazyChunk(() => import('./tabs/CfdTab').then(({ CfdTab }) => ({ default: CfdTab })));
 
 interface RibbonToolbarProps {
   onShowShortcuts?: () => void;
@@ -245,6 +247,20 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
             <ChunkErrorBoundary label="Author tab" layout="inline">
               <Suspense fallback={<Spinner className="ml-3 self-center" />}>
                 <AuthorTab />
+              </Suspense>
+            </ChunkErrorBoundary>
+          )}
+          {activeTab === 'sustainability' && (
+            <ChunkErrorBoundary label="Sustainability tab" layout="inline">
+              <Suspense fallback={<Spinner className="ml-3 self-center" />}>
+                <SustainabilityTab />
+              </Suspense>
+            </ChunkErrorBoundary>
+          )}
+          {activeTab === 'cfd' && (
+            <ChunkErrorBoundary label="CFD tab" layout="inline">
+              <Suspense fallback={<Spinner className="ml-3 self-center" />}>
+                <CfdTab />
               </Suspense>
             </ChunkErrorBoundary>
           )}

@@ -16,6 +16,7 @@ import { toggleWalkStartPick } from './walk/walkStart';
 import type { SurfaceCommandDefinition, SurfaceCommandState } from './surface-commands';
 
 const paletteOnly = ['palette'] as const;
+const paletteAndRibbon = ['palette', 'ribbon'] as const;
 const paletteMobileRibbon = ['palette', 'mobile', 'ribbon'] as const;
 const alwaysEnabled = (_state: SurfaceCommandState): boolean => true;
 const editable = (state: SurfaceCommandState): boolean => state.canEditInSession;
@@ -75,21 +76,21 @@ export const TOOL_SURFACE_COMMANDS = [
     // The Model workspace rail's Wall (#6232); enters the workspace first.
     id: 'tool:wall', labelKey: 'commandPalette.tool.wall.label',
     searchLabel: 'Draw walls', keywords: 'wall draw place model author build create',
-    category: 'Tools', icon: WallIcon, surfaces: paletteOnly, enabled: editable,
+    category: 'Tools', icon: WallIcon, surfaces: paletteAndRibbon, enabled: editable,
     shortcut: 'model.wall',
     run: () => { launchModelCommand('wall.place'); },
   },
   {
     id: 'tool:slab', labelKey: 'commandPalette.tool.slab.label',
     searchLabel: 'Draw slabs', keywords: 'slab floor plate rectangle polygon draw model author build create',
-    category: 'Tools', icon: SlabIcon, surfaces: paletteOnly, enabled: editable,
+    category: 'Tools', icon: SlabIcon, surfaces: paletteAndRibbon, enabled: editable,
     shortcut: 'model.slab',
     run: () => { launchSlabTool('slab'); },
   },
   {
     id: 'tool:roof', labelKey: 'commandPalette.tool.roof.label',
     searchLabel: 'Draw roofs', keywords: 'roof top eaves rectangle polygon draw model author build create',
-    category: 'Tools', icon: RoofIcon, surfaces: paletteOnly, enabled: editable,
+    category: 'Tools', icon: RoofIcon, surfaces: paletteAndRibbon, enabled: editable,
     shortcut: 'model.roof',
     run: () => { launchSlabTool('roof'); },
   },
@@ -110,14 +111,14 @@ export const TOOL_SURFACE_COMMANDS = [
   {
     id: 'tool:room', labelKey: 'roomTool.palette',
     searchLabel: 'Make rooms', keywords: 'room space area zone auto rectangle polygon draw walls model author build create',
-    category: 'Tools', icon: RoomIcon, surfaces: paletteOnly, enabled: editable,
+    category: 'Tools', icon: RoomIcon, surfaces: paletteAndRibbon, enabled: editable,
     shortcut: 'model.room',
     run: () => { launchModelCommand('room.place'); },
   },
   {
     id: 'tool:space-envelope', labelKey: 'spaceEnvelope.label',
     searchLabel: 'Edit space envelope', keywords: 'room space ceiling floor height slope pitched roof ridge section snap',
-    category: 'Tools', icon: RoomIcon, surfaces: paletteOnly, enabled: editable,
+    category: 'Tools', icon: RoomIcon, surfaces: paletteAndRibbon, enabled: editable,
     run: () => { launchModelCommand('space.envelope', { drawsOnWorkplane: false }); },
   },
   {
@@ -130,7 +131,7 @@ export const TOOL_SURFACE_COMMANDS = [
   {
     id: 'tool:grid', labelKey: 'grid.palette',
     searchLabel: 'Place grids', keywords: 'grid axis axes structural bay column line tag bubble model author build create',
-    category: 'Tools', icon: GridIcon, surfaces: paletteOnly, enabled: editable,
+    category: 'Tools', icon: GridIcon, surfaces: paletteAndRibbon, enabled: editable,
     shortcut: 'model.grid',
     run: () => { launchModelCommand('grid.place'); },
   },
@@ -145,7 +146,7 @@ export const TOOL_SURFACE_COMMANDS = [
   {
     id: 'tool:opening', labelKey: 'commandPalette.tool.opening.label',
     searchLabel: 'Cut openings', keywords: 'opening void hole cut wall recess model author build create',
-    category: 'Tools', icon: OpeningIcon, surfaces: paletteOnly, enabled: editable,
+    category: 'Tools', icon: OpeningIcon, surfaces: paletteAndRibbon, enabled: editable,
     shortcut: 'model.opening',
     run: () => { launchModelCommand('opening.place'); },
   },

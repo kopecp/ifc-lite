@@ -10,6 +10,7 @@ import type { landXmlGeorefAssumptionsEn } from './catalogues/landxml-georef-ass
 import type { ifcFederationAssumptionsEn } from './catalogues/ifc-federation-assumptions.en';
 import type { renderPanelEn } from './catalogues/render-panel.en';
 import { productEditorEn } from './catalogues/product-editor.en';
+import { engineeringWorkspacesEn } from './catalogues/engineering-workspaces.en';
 import type { ifcrenderEn } from './catalogues/ifcrender.en';
 import { pack01En } from './catalogues/pack-01.en';
 import { pack02En } from './catalogues/pack-02.en';
@@ -74,6 +75,7 @@ import { unboundedStreamingEn } from './catalogues/unbounded-streaming.en';
 
 /** English is assembled from feature catalogues so no locale becomes a monolith. */
 export const en = {
+  ...engineeringWorkspacesEn,
   ...productEditorEn,
   ...pack01En,
   ...pack02En,

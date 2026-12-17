@@ -24,7 +24,11 @@ function useProjectedReferences(plane: SectionPlaneConfig | undefined) {
   const revision = useViewerStore(state => state.referenceRevision);
   const models = useViewerStore(state => state.models), geometry = useViewerStore(state => state.geometryResult);
   const placement = useViewerStore(state => state.modelPlacement);
-  return useMemo(() => projectDrawingReferences(plane), [references, revision, plane, models, geometry, placement]);
+  return useMemo(() => {
+    // The reference frame and inventory can change independently of the cut.
+    void references; void revision; void models; void geometry; void placement;
+    return projectDrawingReferences(plane);
+  }, [references, revision, plane, models, geometry, placement]);
 }
 
 /** Display bounds only: do not write reference extents into generated geometry
@@ -38,26 +42,32 @@ export function useDrawingWithReferences(source: Drawing2D | null) {
  * never be closed by the canvas. Removed/hidden records disappear synchronously
  * even while a previous decode is finishing. */
 export function useReferenceImagesForDrawing(plane: SectionPlaneConfig): readonly DrawingReferenceImage[] {
-  const references = useViewerStore(state => state.appearanceReferences);
-  const revision = useViewerStore(state => state.referenceRevision);
   const projected = useProjectedReferences(plane);
-  const request = useMemo(() => ({ references, revision }), [references, revision]);
+  return useProjectedReferenceImages(projected);
+}
+
+/** Share one decode lease per asset in this view. A change to the projection
+ * (e.g. moving the model) should not trigger fresh decodes of the same pixels. */
+export function useProjectedReferenceImages(projected: ReturnType<typeof projectDrawingReferences>): readonly DrawingReferenceImage[] {
+  const revision = useViewerStore(state => state.referenceRevision);
+  const assetKey = [...new Set(projected.map(({ record }) => record.assetId))].join(',');
+  const request = useMemo(() => ({ assetIds: assetKey ? assetKey.split(',') : [], revision }), [assetKey, revision]);
   const [decoded, setDecoded] = useState<{ request: typeof request; images: ReadonlyMap<string, ImageBitmap> }>();
   if (decoded && decoded.request !== request) setDecoded(undefined);
   useEffect(() => {
+    if (!request.assetIds.length) return;
     const controller = new AbortController();
     const owner = { kind: 'draft' as const, id: `reference-canvas:${crypto.randomUUID()}` };
     void (async () => {
-      for (const record of request.references.values()) {
+      for (const assetId of request.assetIds) {
         if (controller.signal.aborted) return;
-        if (!record.visible || record.opacity <= 0 || !appearanceAssets.get(record.assetId)) continue;
         try {
-          appearanceAssets.retain(record.assetId, owner);
-          const image = await appearanceAssets.decode(record.assetId, owner, controller.signal);
+          appearanceAssets.retain(assetId, owner);
+          const image = await appearanceAssets.decode(assetId, owner, controller.signal);
           if (!controller.signal.aborted) {
             setDecoded(previous => ({
               request,
-              images: new Map(previous?.request === request ? previous.images : undefined).set(record.assetId, image),
+              images: new Map(previous?.request === request ? previous.images : undefined).set(assetId, image),
             }));
           }
         } catch (error) {

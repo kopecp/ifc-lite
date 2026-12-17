@@ -10,7 +10,7 @@ export const LOAD_SURFACE_COMMANDS = [
   {
     id: 'file:new-blank', labelKey: 'commandPalette.file.newBlank.label',
     keywords: 'new blank empty model create wall', keywordsKey: 'commandPalette.file.newBlank.keywords',
-    category: 'File', icon: FilePlus, surfaces: ['palette'], enabled: s => s.canEditInSession,
+    category: 'File', icon: FilePlus, surfaces: ['palette', 'ribbon'], enabled: s => s.canEditInSession,
     run: c => { c.startBlank?.(); },
   },
   {

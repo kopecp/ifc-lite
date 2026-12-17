@@ -5,7 +5,8 @@
 import '@/test/setup-dom.js';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, render } from '@/test/render.js';
+import { cleanup, render, mouseDown, click, waitFor } from '@/test/render.js';
+import { useViewerStore } from '@/store';
 import { useFileCommands } from '../toolbar/useFileCommands';
 import { RibbonToolbar } from './RibbonToolbar';
 import { HomeTab } from './tabs/HomeTab';
@@ -66,6 +67,32 @@ describe('ribbon button icon standard', () => {
       const container = render(element);
       assertAllPrimaryRibbonButtonsUseHouseIcons(container, name);
       cleanup();
+    }
+  });
+
+  it('Sustainability and CFD buttons use house icons through the real ribbon tabs', async () => {
+    const previousState = useViewerStore.getState();
+    try {
+      useViewerStore.setState({ ribbonTab: 'home', ribbonCollapsed: false, ribbonContextualTabs: false });
+      const toolbar = render(<RibbonToolbar />);
+      // These tabs are new: importing their modules directly would break test
+      // loading when the revert oracle removes the production addition.
+      for (const [label, commandId] of [['Sustainability', 'sustainability:workflow'], ['CFD', 'cfd:workflow']] as const) {
+        const tab = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+          .find(candidate => candidate.textContent?.trim() === label);
+        assert.ok(tab, `${label} is available in the ribbon`);
+        mouseDown(tab);
+        click(tab);
+        await waitFor(() => toolbar.querySelector(`[role="tabpanel"] [data-command-id="${commandId}"]`) !== null,
+          `${label} commands finish loading`);
+        assert.equal(tab.getAttribute('aria-selected'), 'true');
+        const band = toolbar.querySelector<HTMLElement>('[role="tabpanel"][data-state="active"]');
+        assert.ok(band, `${label} has an active command band`);
+        assertAllPrimaryRibbonButtonsUseHouseIcons(band, label);
+      }
+    } finally {
+      cleanup();
+      useViewerStore.setState(previousState, true);
     }
   });
 

@@ -50,6 +50,7 @@ import { usePlanViewport } from './usePlanViewport';
 import { PlanHeader } from './PlanHeader';
 import { usePlanGridAxes } from './usePlanGridAxes';
 import { DesignGridLayer, gridLabelRadius } from './DesignGridLayer';
+import { PlanReferenceLayer, usePlanReferences } from './PlanReferenceLayer';
 import { CutLayer, GhostLayer, GridLayer, HighlightLayer, SnapLayer, toScreen } from './PlanLayers';
 
 /** A press that moves further than this (px) is a drag, not a click. */
@@ -76,21 +77,24 @@ function usePlanFrame(): { plane: Workplane | null; axes: WallAxis[] } {
   const models = useViewerStore((s) => s.models);
   const mutationVersion = useViewerStore((s) => s.mutationVersion);
   const placement = useViewerStore((s) => s.modelPlacement);
+  const modelId = session?.modelId;
+  const storeyId = session?.storeyId;
+  const workplane = session?.workplane;
   const plane = useMemo(() => {
-    void models; void placement; // a reload or a model move re-resolves the frame
-    if (!session?.workplane) return null;
-    const built = resolveWorkplane(useViewerStore.getState(), session.modelId, session.workplane);
+    // A reload, a storey edit or a model move re-resolves the frame.
+    void models; void placement; void mutationVersion;
+    if (!modelId || !workplane) return null;
+    const built = resolveWorkplane(useViewerStore.getState(), modelId, workplane);
     return 'refused' in built ? null : built;
-  }, [session?.modelId, session?.workplane, models, placement]);
+  }, [modelId, workplane, models, placement, mutationVersion]);
   const axes = useMemo(() => {
     void mutationVersion; // walls drawn or moved
-    if (!session || session.storeyId === null) return [];
-    const s = useViewerStore.getState();
-    const store = s.models.get(session.modelId)?.ifcDataStore;
-    const view = s.mutationViews.get(session.modelId);
+    if (!modelId || storeyId == null) return [];
+    const store = models.get(modelId)?.ifcDataStore;
+    const view = useViewerStore.getState().mutationViews.get(modelId);
     if (!store || !view) return [];
-    return storeyWallAxes(store, view, session.storeyId);
-  }, [session?.modelId, session?.storeyId, models, mutationVersion]);
+    return storeyWallAxes(store, view, storeyId);
+  }, [modelId, storeyId, models, mutationVersion]);
   return { plane, axes };
 }
 
@@ -129,9 +133,10 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
   };
 
   const gridMargin = useMemo(() => designGrids.reduce((margin, axis) => Math.max(margin, gridLabelRadius(axis.AxisTag) + 2), 0), [designGrids]);
-  const frame = useCallback((w: number, h: number) => fitPlan(cut.polygons, cut.lines, [...axes, ...designGrids], w, h, gridMargin), [cut.polygons, cut.lines, axes, designGrids, gridMargin]);
+  const references = usePlanReferences(plane);
+  const frame = useCallback((w: number, h: number) => fitPlan(cut.polygons, cut.lines, [...axes, ...designGrids], w, h, gridMargin, references.corners), [cut.polygons, cut.lines, axes, designGrids, gridMargin, references.corners]);
   // A hidden plan's empty cut is not its content: frame only once it shows and its cut settles.
-  const { size, fit, refit, panBy } = usePlanViewport(hostRef, svgRef, frame, `${session?.modelId}:${session?.storeyId}`, !hidden && cut.settled);
+  const { size, fit, refit, panBy } = usePlanViewport(hostRef, svgRef, frame, `${session?.modelId}:${session?.storeyId}:${references.frameKey}`, !hidden && cut.settled);
   const gridLines = useMemo(() => (grid && fit ? planGrid(fit, size.width, size.height) : null), [grid, fit, size.width, size.height]);
 
   // Snap sources read the latest drawing through refs: no rebuild per render.
@@ -270,6 +275,9 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
     <section data-plan-view data-plan-cut-ms={cut.ms === null ? undefined : Math.round(cut.ms)} aria-label={t('modelWorkspace.plan.title')} className="flex h-full w-full flex-col bg-background">
       {headerHost ? createPortal(header, headerHost) : header}
       <div ref={hostRef} data-plan-focus-target tabIndex={-1} className="relative min-h-0 flex-1 overflow-hidden">
+        {!hidden && fit && references.projected.length > 0 && (
+          <PlanReferenceLayer projected={references.projected} fit={fit} size={size} />
+        )}
         <svg
           ref={svgRef}
           data-plan-canvas

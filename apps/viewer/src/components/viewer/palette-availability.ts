@@ -21,7 +21,7 @@ import { hasWorkspaceHistory } from '@/lib/model-placement/history';
 import { isCollabEnabled } from '@/lib/collab/config';
 import type { TranslationKey } from '@/i18n';
 import { useViewerStore, type ViewerState } from '@/store';
-import { canMutate, mutationDenialKey, mutationPermission, transientMutationDenialReason } from '@/store/mutation-permission';
+import { canMutate, dataMutationPermission, mutationDenialKey, mutationPermission, transientMutationDenialReason } from '@/store/mutation-permission';
 import { hasRetainedShapeOnlyModel, RETAINED_SHAPE_ONLY_REASON } from '@/store/retainedGeometry';
 import { hasUnboundedStreamingModel, UNBOUNDED_FEDERATION_REASON, UNBOUNDED_READ_ONLY_REASON } from '@/store/unboundedStreaming';
 import { getWebGPUStatus } from '@/hooks/useWebGPU';
@@ -56,7 +56,7 @@ const selectionActions = new Set(['view:frame', 'vis:hide', 'vis:set-iso', 'vis:
 const selectedModelTools = new Set(['tool:split', 'tool:push-pull']);
 const planeFreeTools = new Set([...selectedModelTools, 'tool:space-envelope']);
 const modelTools = new Set(['tool:wall', 'tool:slab', 'tool:column', 'tool:beam', 'tool:room',
-  'tool:curtain-wall', 'tool:grid', 'tool:opening', 'tool:door', 'tool:window', 'tool:stair',
+  'tool:curtain-wall', 'tool:grid', 'tool:opening', 'tool:door', 'tool:window', 'tool:stair', 'tool:roof', 'model:pdf-reference',
   'tool:railing', 'tool:split-multi', 'tool:align', 'tool:trim-extend', ...planeFreeTools]);
 
 export function paletteAvailability(command: SurfaceCommandDefinition, context: SurfaceCommandContext,
@@ -71,6 +71,14 @@ export function paletteAvailability(command: SurfaceCommandDefinition, context: 
   if (command.id === 'vis:reset-transparency' && s.elementOpacity.size === 0) return blocked('commandPalette.availability.noTransparency');
   if (!command.enabled(state)) return blocked('commandPalette.availability.feature');
   const id = command.id;
+  if (id === 'model:pdf-reference' && s.collabRoomId) return blocked('appearance.reference.leaveRoom');
+  if (id === 'model:levels') {
+    if (s.loading) return blocked('commandPalette.availability.loading');
+    const target = s.session ?? modelWorkspaceTarget(s);
+    if (!target) return blocked('commandPalette.availability.ifc');
+    const permission = dataMutationPermission(s, target.modelId);
+    if (!permission.allowed) return blocked(mutationDenialKey(permission.reason));
+  }
   if (id === 'model:copy-to-storeys') {
     if (!s.session) return blocked('commandPalette.availability.ifc');
     if (!canMutate(s, s.session.modelId)) return blocked('commandPalette.availability.editor');

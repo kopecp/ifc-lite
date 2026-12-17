@@ -38,7 +38,7 @@ export function screenToLocal(fit: Fit, sx: number, sy: number): Vec2 {
  * fits with a small margin (a fixed 36 px pad left a narrow
  * plan pane a quarter empty).
  */
-export function fitPlan<T extends Pick<WallAxis, 'a' | 'b'>>(polygons: readonly PlanCutPolygon[], lines: readonly PlanCutLine[], axes: readonly T[], w: number, h: number, minimumMarginPx = FIT_MARGIN_MIN_PX): Fit {
+export function fitPlan<T extends Pick<WallAxis, 'a' | 'b'>>(polygons: readonly PlanCutPolygon[], lines: readonly PlanCutLine[], axes: readonly T[], w: number, h: number, minimumMarginPx = FIT_MARGIN_MIN_PX, referenceCorners: readonly Vec2[] = []): Fit {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   const add = (p: Vec2) => {
     minX = Math.min(minX, p[0]); minY = Math.min(minY, p[1]);
@@ -47,6 +47,7 @@ export function fitPlan<T extends Pick<WallAxis, 'a' | 'b'>>(polygons: readonly 
   for (const p of polygons) for (const v of p.outer) add(v);
   for (const l of lines) { add(l.a); add(l.b); }
   for (const a of axes) { add(a.a); add(a.b); }
+  for (const corner of referenceCorners) add(corner);
   if (!Number.isFinite(minX)) { add([-EMPTY_HALF_M, -EMPTY_HALF_M]); add([EMPTY_HALF_M, EMPTY_HALF_M]); }
   // AxisTags are file-supplied. Oversized label margins must leave a positive
   // drawing area instead of reversing geometry and the pointer transform.

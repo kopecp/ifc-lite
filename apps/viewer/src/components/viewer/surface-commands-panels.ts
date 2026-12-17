@@ -95,7 +95,7 @@ export const PANEL_SURFACE_COMMANDS = [
     labelKey: panelTitleKey('hierarchy'),
     keywords: 'spatial tree hierarchy left panel model tags tag grouping isolate tagged models storey sort exploded gap source sync changed model removal',
     keywordsKey: 'commandPalette.paths.tree', detailKey: 'commandPalette.paths.tree', category: 'Panels', icon: TreeDeciduous,
-    surfaces: paletteOnly, enabled: alwaysEnabled,
+    surfaces: ['palette', 'ribbon'], enabled: alwaysEnabled,
     run: () => {
       closeActiveAnalysisExtension();
       const state = useViewerStore.getState();
