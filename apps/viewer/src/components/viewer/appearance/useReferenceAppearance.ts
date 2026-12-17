@@ -24,6 +24,7 @@ const referenceErrorMessage = (error: unknown): LocalizedMessage => error instan
 
 interface SheetSession {
   level: ReferenceStorey;
+  editSourceId: string;
   provisional?: RasterCalibration;
   onPreview(record: RegisteredAppearanceReference): void;
   onPlaced(record: RegisteredAppearanceReference): void;
@@ -43,10 +44,6 @@ export function useReferenceAppearance(base: AppearancePanelViewProps, enabled: 
   const placeRun = useAsyncRun();
   const reset = placeRun.reset;
   const draftId = useRef(`appearance-draft:${crypto.randomUUID()}`).current;
-  useEffect(() => () => {
-    const state = useViewerStore.getState();
-    if (state.appearanceSources.some(item => item.id === draftId)) state.removeAppearanceSource(draftId);
-  }, [draftId]);
   const draft = useRef<Preview | null>(null);
   const settings = base.settings;
   if (useChanged([enabled, source, settings, level, provisional])) setActive(enabled);
@@ -128,7 +125,7 @@ export function useReferenceAppearance(base: AppearancePanelViewProps, enabled: 
       const record = useViewerStore.getState().appearanceReferences.get(id);
       if (!record) throw new ReferenceAppearanceError('appearance.reference.drawingRemoved');
       const restoredSettings = referenceEditSettings(record);
-      const restoredSource = restoreReferenceSource(record, sheet ? draftId : undefined);
+      const restoredSource = restoreReferenceSource(record, sheet?.editSourceId);
       base.onDiscard();
       base.onSourceChange(restoredSource.id);
       base.onSettingsChange(restoredSettings);

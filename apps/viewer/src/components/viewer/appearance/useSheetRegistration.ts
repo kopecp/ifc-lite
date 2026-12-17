@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
 import { useChanged } from '@/hooks/useChanged';
+import { useViewerStore } from '@/store';
 import { imageCalibrationFrame, rasterLandmarkFraction } from '@/lib/appearance/raster-calibration';
 import { pdfCalibrationFrame } from '@/lib/appearance/pdf/calibration';
 import type { RegisteredAppearanceReference } from '@/lib/appearance/references/types';
@@ -26,8 +27,9 @@ export function useSheetRegistration(level: SheetLevel, original?: RegisteredApp
   const [distance, setDistance] = useState('');
   const [invalid, setInvalid] = useState(new Set<string>());
   const [measuredOnPlan, setMeasuredOnPlan] = useState(false);
+  const [editSourceId] = useState(() => `appearance-draft:${crypto.randomUUID()}`);
   const props = useReferenceAppearance(base, true, {
-    level, provisional, onPreview: setPreview, onPlaced: () => showSheets('browse'),
+    level, editSourceId, provisional, onPreview: setPreview, onPlaced: () => showSheets('browse'),
   });
 
   // Hook order matters: a sheet always starts blank or with the immutable
@@ -41,8 +43,14 @@ export function useSheetRegistration(level: SheetLevel, original?: RegisteredApp
   });
   useLayoutEffect(() => {
     initialize();
-    return () => useSheetWorkspace.setState(useSheetWorkspace.getInitialState(), true);
-  }, []);
+    return () => {
+      useSheetWorkspace.setState(useSheetWorkspace.getInitialState(), true);
+      // Only a private working copy was created by this inspector. Keep the
+      // registered image and any independently opened Appearance source.
+      const state = useViewerStore.getState();
+      if (state.appearanceSources.some(item => item.id === editSourceId)) state.removeAppearanceSource(editSourceId);
+    };
+  }, [editSourceId]);
 
   if (useChanged([level]) && (!original || props.editingReference)) {
     setPick(null);
