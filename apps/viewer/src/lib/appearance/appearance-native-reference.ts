@@ -9,7 +9,7 @@ import { placementFrameKey } from '@/lib/model-placement/persistence';
 import { referenceRenderCorners } from './reference-runtime/frame';
 import { calibrateAppearancePlane, type PlaneCalibrationRequest } from './plane-calibration';
 import { pdfCalibrationFrame } from './pdf/calibration';
-import { imageCalibrationFrame } from './raster-calibration';
+import { referenceRasterCalibration } from './raster-calibration';
 import { appearanceMapping } from './settings';
 import { captureReferencePdfLineage } from './references/pdf-lineage';
 import type { AppearanceDraftSettings, AppearanceSourceOption } from './draft-types';
@@ -35,9 +35,8 @@ export async function prepareNativeAppearanceReference(
   const mapping = appearanceMapping({ ...settings, kind: 'planar' });
   if (mapping.kind !== 'planar') throw new ReferenceAppearanceError('appearance.reference.planarPlacementRequired');
   const calibration: PlaneCalibrationRequest = {
-    ...(source.calibrationFrame ??
-      (source.pdf ? pdfCalibrationFrame(source.pdf.recipe) : imageCalibrationFrame(source.width, source.height))),
-    ...source.calibration,
+    ...referenceRasterCalibration(source.width, source.height, source.calibration,
+      source.calibrationFrame ?? (source.pdf ? pdfCalibrationFrame(source.pdf.recipe) : undefined)),
     worldAnchor: mapping.origin,
     worldDirection: mapping.axisU,
     planeNormal: normals[settings.plane],

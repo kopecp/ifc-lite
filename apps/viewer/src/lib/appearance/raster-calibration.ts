@@ -48,6 +48,26 @@ export function imageCalibrationFrame(width: number, height: number): RasterCali
   return frame;
 }
 
+/** Plain image landmarks in the UI and source API are pixels from the top left.
+ * The native plane solver expects a positive XY frame. Convert both the raster
+ * and its measured points together so the first click remains the world anchor.
+ * A PDF or a saved registration already owns its coordinate frame. */
+export function referenceRasterCalibration(
+  width: number,
+  height: number,
+  measurement: RasterCalibration,
+  frame?: RasterCalibrationFrame,
+): RasterCalibrationFrame & RasterCalibration {
+  if (frame) return { ...frame, ...measurement };
+  const [a, b] = measurement.sourcePoints;
+  return {
+    rasterSize: [width, height],
+    rasterToSource: [1, 0, 0, -1, 0, height],
+    sourcePoints: [[a[0], height - a[1]], [b[0], height - b[1]]],
+    distanceMetres: measurement.distanceMetres,
+  };
+}
+
 /** Native editor acceptance of a complete two-landmark calibration. Incomplete
  * local text edits are represented by null and never replace the last recipe. */
 export function completeRasterCalibration(
