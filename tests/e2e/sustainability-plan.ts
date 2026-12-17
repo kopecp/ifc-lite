@@ -45,13 +45,20 @@ export async function reviewPlan(page: Page, raster: boolean, mixed = false) {
   await page.getByLabel('Upload appearance source').setInputFiles(floorPlan(raster, mixed));
   const preview = page.getByRole('button', { name: 'Choose calibration landmarks on page' }).locator('img');
   await preview.scrollIntoViewIfNeeded();
-  const box = await preview.boundingBox();
-  if (!box) throw new Error('Missing PDF preview');
+  // A DOM click lands on integer CSS pixels. Use the actual sampled
+  // distance on the 12 m page so changing panel width or a scrollbar
+  // cannot rescale the fixture and obscure an IFC dimension regression.
+  const fractions: number[] = [];
   for (const [label, x] of [['Point A', 0.1], ['Point B', 0.9]] as const) {
     await page.getByRole('button', { name: label, exact: true }).click();
-    await page.mouse.click(box.x + x * box.width, box.y + 0.5 * box.height);
+    await preview.scrollIntoViewIfNeeded();
+    const box = await preview.boundingBox();
+    if (!box) throw new Error('Missing PDF preview');
+    const pixel = Math.round(box.x + x * box.width);
+    fractions.push((pixel - box.x) / box.width);
+    await page.mouse.click(pixel, Math.round(box.y + 0.5 * box.height));
   }
-  await page.getByLabel('Distance A–B (m)', { exact: true }).fill('9.6');
+  await page.getByLabel('Distance A–B (m)', { exact: true }).fill(String((fractions[1] - fractions[0]) * 12));
   await page.getByRole('button', { name: 'Place reference', exact: true }).click();
   if (raster) await command('model:detect-walls').click();
   else await page.getByRole('button', { name: 'Detect walls', exact: true }).last().click();

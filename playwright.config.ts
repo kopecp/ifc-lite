@@ -157,7 +157,7 @@ export default withMergify(defineConfig({
       // lane; the spec skips unless APPEARANCE_E2E=1. Real Chrome like the
       // other viewer projects, so no Playwright browser download is needed.
       name: 'viewer-appearance-e2e',
-      testMatch: /(?:appearance-face-mask|sustainability-(?:walls|analytical|project|cfd))\.e2e\.spec\.ts/,
+      testMatch: /(?:appearance-face-mask|sustainability-(?:walls|analytical|project|cfd|sheets))\.e2e\.spec\.ts/,
       timeout: 600000,
       use: {
         ...devices['Desktop Chrome'],
