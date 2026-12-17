@@ -1,0 +1,32 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# Run from the repository root. See docs/guide/local-vpn-collaboration.md.
+# Defaults are loopback-only; set the host name AND VPN interface explicitly.
+{
+	auto_https disable_redirects
+}
+
+https://{$IFC_VPN_HOST:localhost} {
+	bind {$IFC_VPN_BIND_IP:127.0.0.1}
+	tls internal
+
+	header {
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy credentialless
+		Referrer-Policy no-referrer
+	}
+
+	# Preserve one browser origin for tokens, geometry blobs and WebSockets.
+	# The relay itself expects /<room>, /collab/* and /blobs/* at its root.
+	handle_path /relay/* {
+		reverse_proxy 127.0.0.1:1234
+	}
+
+	handle {
+		root * apps/viewer/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
