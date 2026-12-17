@@ -22,10 +22,10 @@
  * same change, or the slack it just earned silently absorbs the next 50.
  */
 
-import { execFileSync } from 'node:child_process';
+import { workspaceDirectories } from './lib/workspace-directories.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { measurePackages } from './lib/unused-locals-pool.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,13 +34,10 @@ const update = process.argv.includes('--update');
 
 /** Workspace packages with a tsconfig, discovered rather than hardcoded. */
 function packageDirs() {
-  const out = execFileSync('pnpm', ['-r', 'exec', 'node', '-e', 'console.log(process.cwd())'], {
-    cwd: repoRoot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
-  });
-  return [...new Set(out.split('\n').map((l) => l.trim()).filter(Boolean))]
+  return workspaceDirectories(repoRoot)
     .filter((dir) => dir.startsWith(repoRoot) && dir !== repoRoot)
     .filter((dir) => existsSync(join(dir, 'tsconfig.json')))
-    .map((dir) => relative(repoRoot, dir))
+    .map((dir) => relative(repoRoot, dir).split(sep).join('/'))
     .sort();
 }
 
