@@ -75,6 +75,11 @@ export function SheetTransformFields({ form, original }: { form: SheetRegistrati
 export function SheetMeasure({ form }: { form: SheetRegistration }) {
   const { t } = useTranslation();
   const { pick, props, distance, setDistance, setPick, applyMeasurement, measured } = form;
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    // On touchscreens leave the on-screen keyboard closed until requested.
+    if (pick?.b && !window.matchMedia('(pointer: coarse)').matches) input.current?.focus();
+  }, [pick?.b]);
   if (!pick) return <Button type="button" className="w-full" variant="outline" size="sm"
     disabled={form.blocked || !form.preview || props.status === 'preparing'} onClick={() => setPick({})}>
     <Ruler />{t('sheetEditor.measure')}
@@ -86,12 +91,12 @@ export function SheetMeasure({ form }: { form: SheetRegistration }) {
       <IconButton type="button" label={t('common.cancel')} size="icon-xs" onClick={() => setPick(null)}><X /></IconButton>
     </div>
     {pick.b && <>
-      <Input aria-label={t('sheetEditor.distance')} name="distance" autoComplete="off" type="number" min={0} step="any" value={distance}
+      <Input ref={input} aria-label={t('sheetEditor.distance')} name="distance" autoComplete="off" type="number" min={0} step="any" value={distance}
         aria-invalid={!!distance && !valid}
         onFocus={event => event.currentTarget.select()} onChange={event => setDistance(event.target.value)}
         onKeyDown={event => {
-          if (event.key === 'Enter' && valid) { event.preventDefault(); applyMeasurement(); }
-          if (event.key === 'Escape') { event.preventDefault(); setPick(null); }
+          if (event.key === 'Enter' && valid) { event.stopPropagation(); event.preventDefault(); applyMeasurement(); }
+          if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); setPick(null); }
         }} />
       {distance && !valid && <p role="alert" className="text-xs text-destructive">{t('sheetEditor.positive')}</p>}
       <Button type="button" size="sm" className="w-full" disabled={!valid} onClick={applyMeasurement}>{t('sheetEditor.calibrate')}</Button>

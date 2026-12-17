@@ -1,7 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-import { useRef, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, type PointerEvent } from 'react';
 import { useViewerStore } from '@/store';
 import { useSheetWorkspace, type SheetTransform } from '@/lib/sustainability/sheet-workspace';
 import { referenceRenderCorners } from '@/lib/appearance/reference-runtime/frame';
@@ -36,6 +36,11 @@ export function PlanReferenceEditLayer({ references, selectedId, plane, fit, siz
   const editing = selected && selected.record.id === (sheet.referenceId ?? sheet.preview?.id)
     && sheet.preview && !selected.record.locked;
   const projection = selected ? reviewProjection(selected.corners, fit) : null;
+  // The initiating inspector button unmounts. Let Escape reach the plan
+  // even before the first landmark, without a permanent tab stop on an empty SVG.
+  useLayoutEffect(() => {
+    if (editing && sheet.picking === 'a') group.current?.focus({ preventScroll: true });
+  }, [editing, sheet.picking]);
 
   const localAt = (e: { clientX: number; clientY: number }): Vec2 | null => {
     const box = group.current?.ownerSVGElement?.getBoundingClientRect();
@@ -86,7 +91,7 @@ export function PlanReferenceEditLayer({ references, selectedId, plane, fit, siz
   const edge: Vec2 | null = points ? [(points[0][0] + points[1][0]) / 2, (points[0][1] + points[1][1]) / 2] : null;
   const distance = edge && centre ? Math.hypot(edge[0] - centre[0], edge[1] - centre[1]) || 1 : 1;
   const rotate: Vec2 | null = edge && centre ? [edge[0] + (edge[0] - centre[0]) * 30 / distance, edge[1] + (edge[1] - centre[1]) * 30 / distance] : null;
-  return <g ref={group} data-plan-layer="reference-edit" tabIndex={0} style={{ outline: 'none' }}
+  return <g ref={group} data-plan-layer="reference-edit" tabIndex={-1}
     onPointerMove={move} onPointerUp={e => {
       if (!drag.current) return;
       e.stopPropagation(); drag.current = null; releasePointer(e.currentTarget, e.pointerId);

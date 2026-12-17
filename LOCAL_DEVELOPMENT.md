@@ -71,8 +71,9 @@ lokalny projekt poza pokojem. Nowe szkice, PDF-y i ich kalibracje pozostają lok
    kondygnację w trybie Model. Użyj **Place grids** do wstawienia osi i rozstawów.
 3. W **PDF on level** ustaw **Drawing level** i wybierz PDF, JPG lub PNG.
    Dla wielostronicowego PDF ustaw numer strony. **Pick two points on plan**
-   pozwala wskazać dwa punkty bezpośrednio na rzucie. Wpisz odległość
-   w metrach, kliknij **Apply calibration** i **Place reference**.
+   pozwala wskazać dwa punkty bezpośrednio na rzucie. Po drugim kliknięciu
+   wpisz odległość w metrach i naciśnij **Enter** lub kliknij **Apply calibration**.
+   **Esc** przerywa pomiar. Zapisz podkład przyciskiem **Place reference**.
    Pierwsza kalibracja umieszcza A w początku kondygnacji, z kierunkiem A–B
    wzdłuż lokalnej osi X. Możesz też wskazać punkty na miniaturze.
 4. W panelu **Level drawings** kliknij **+** przy kolejnej kondygnacji albo

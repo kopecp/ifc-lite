@@ -300,7 +300,11 @@ test('a PDF can be calibrated on the full plan on first upload and edited after 
   const panel = pane(page);
   await panel.getByLabel('Upload appearance source').setInputFiles(drawing('Plan only', false));
   const place = panel.getByRole('button', { name: 'Place reference', exact: true });
-  await panel.getByRole('button', { name: 'Pick two points on plan' }).click();
+  const pick = panel.getByRole('button', { name: 'Pick two points on plan' });
+  await pick.click();
+  await page.keyboard.press('Escape');
+  await expect(pick).toBeVisible();
+  await pick.click();
   await expect(place).toBeDisabled();
   expect((await snapshot(page)).references).toHaveLength(0);
   const draft = await sheets(page).getAttribute('data-plan-reference-id');
@@ -308,8 +312,9 @@ test('a PDF can be calibrated on the full plan on first upload and edited after 
   const corners = await sheetPoints(page, draft);
   const x = corners[0].x, y = (corners[0].y + corners[3].y) / 2;
   for (const fraction of [0.2, 0.8]) await page.mouse.click(x + fraction * (corners[1].x - x), y);
-  await panel.getByLabel('Measured distance (m)').fill('9');
-  await panel.getByRole('button', { name: 'Apply calibration' }).click();
+  await expect(panel.getByLabel('Measured distance (m)')).toBeFocused();
+  await page.keyboard.type('9');
+  await page.keyboard.press('Enter');
   await place.click();
   await expect.poll(async () => (await snapshot(page)).references.length).toBe(1);
   const original = (await snapshot(page)).references[0];
