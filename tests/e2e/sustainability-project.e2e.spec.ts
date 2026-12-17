@@ -68,14 +68,17 @@ test('working project ZIP restores IFC materials, calibrated scan and a partiall
 
   const clean = await browser.newContext({ viewport: { width: 1550, height: 980 } });
   try {
-    const reopened = await clean.newPage(); await reopened.goto(new URL('/', page.url()).href);
+    const reopened = await clean.newPage(), errors: string[] = [];
+    reopened.on('console', event => { if (event.text().includes('[Working project]')) errors.push(event.text()); });
+    reopened.on('pageerror', e => { errors.push(e.message); });
+    await reopened.goto(new URL('/', page.url()).href);
     const opener = await openProjectDialog(reopened);
     await opener.getByLabel('Open project ZIP', { exact: true }).setInputFiles(archive);
     await expect(opener).toHaveCount(0, { timeout: 30000 });
-    await reopened.waitForFunction(() => {
+    await expect.poll(async () => errors.length ? errors : reopened.evaluate(() => {
       const state = globalThis.__ifc_lite_viewer_store__?.getState();
-      return state?.session?.storeyId !== null && state?.session?.storeyId !== undefined && !state.loading;
-    }, undefined, { timeout: 30000 });
+      return { storey: state?.session?.storeyId, loading: state?.loading, references: state?.appearanceReferences.size };
+    }), { timeout: 30000 }).toEqual({ storey: expect.any(Number), loading: false, references: 1 });
     await expect.poll(async () => (await snapshot(reopened)).axes.length).toBe(1);
     const restored = await snapshot(reopened);
     expect(restored).toEqual(before);

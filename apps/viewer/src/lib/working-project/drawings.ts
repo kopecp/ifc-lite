@@ -80,7 +80,7 @@ export async function saveDrawings(put: (blob: Blob) => Promise<string>): Promis
 /** Call only after canonical model load and placement restoration. Assets are
  * verified and staged before publishing registrations; no IFC is created. */
 export async function restoreDrawings(data: unknown, get: (hash: string) => Promise<Blob>): Promise<void> {
-  const saved = parse(data), state = useViewerStore.getState(), frameKey = placementFrameKey(state);
+  const saved = parse(data), state = useViewerStore.getState();
   if (state.collabRoomId) throw new Error('Open the working project outside a collaboration room before restoring its drawings.');
   for (const item of saved.drawings) if (referenceFrameStatus(item.reference, state) !== 'ready') throw new Error('Project drawing coordinates do not match the loaded model frame.');
   const owner = { kind: 'draft' as const, id: 'project-drawings:' + crypto.randomUUID() }, documents: string[] = [];
@@ -106,8 +106,17 @@ export async function restoreDrawings(data: unknown, get: (hash: string) => Prom
       }
     }
     const live = useViewerStore.getState();
-    if (live.models !== state.models || live.appearanceReferences !== state.appearanceReferences || placementFrameKey(live) !== frameKey)
+    // Remeshing a restored overlay can republish the models map while PDF.js
+    // opens a sheet. Compare the IFC sources themselves, including reloaded
+    // stores with the same model ID. RTC shifts alone preserve world corners.
+    const changed = live.models.size !== state.models.size || [...state.models].some(([id, model]) => {
+      const current = live.models.get(id);
+      return !current || current.sourceFile !== model.sourceFile || current.ifcDataStore !== model.ifcDataStore;
+    });
+    if (changed || live.collabRoomId || live.appearanceReferences !== state.appearanceReferences
+      || saved.drawings.some(item => referenceFrameStatus(item.reference, live) !== 'ready'))
       throw new Error('The workspace changed while project drawings were loading.');
+    const frameKey = placementFrameKey(live);
     // Validate storage before publishing the reference set; roll it back if the
     // existing locked-registration guard rejects the import.
     for (const item of saved.drawings) {

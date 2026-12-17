@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { jsPDF } from 'jspdf';
 import { useViewerStore } from '@/store';
+import { fixtureModel, fixtureModels } from '@/test/store-fixture';
 import { appearanceAssets } from '@/lib/appearance/model-assets';
 import { placementFrameKey } from '@/lib/model-placement/persistence';
 import { PdfAppearanceSource } from '@/lib/appearance/pdf/source-document';
@@ -110,4 +111,25 @@ test('working project drawings reject corrupt assets and foreign coordinate fram
   await assert.rejects(restoreDrawings(foreign, async hash => { reads++; return io.get(hash); }), /coordinates/);
   assert.equal(reads, 0);
   await assert.rejects(restoreDrawings({ version: 99, drawings: [], warnings: [] }, io.get), /Unsupported/);
+});
+
+test('opening a sheet tolerates a model refresh but rejects a new IFC store with the same ID', async () => {
+  const { saveDrawings, restoreDrawings } = await import('./drawings');
+  const model = fixtureModel('arch');
+  useViewerStore.setState(fixtureModels(model));
+  const ref = await reference(); useViewerStore.getState().addAppearanceReference(ref);
+  const io = storage(), saved = await saveDrawings(io.put);
+  reset();
+  useViewerStore.setState(fixtureModels(model));
+  await assert.rejects(restoreDrawings(saved, async hash => {
+    useViewerStore.setState(fixtureModels(fixtureModel('arch')));
+    return io.get(hash);
+  }), /workspace changed/);
+  assert.equal(useViewerStore.getState().appearanceReferences.size, 0);
+  useViewerStore.setState(fixtureModels(model));
+  await restoreDrawings(saved, async hash => {
+    useViewerStore.setState(fixtureModels({ ...model, collapsed: true }));
+    return io.get(hash);
+  });
+  assert.deepEqual(useViewerStore.getState().appearanceReferences.get(ref.id)?.cornersIfcWorld, ref.cornersIfcWorld);
 });
