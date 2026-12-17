@@ -31,6 +31,21 @@ def proposals(detections, **options):
 
 
 class ProposalGeometryTests(unittest.TestCase):
+    def test_scale_normalization_respects_tile_budget_and_original_coordinates(self):
+        scale = 31.5 / 693
+        size = plan_ai.inference_size(694, 980, scale)
+        self.assertEqual(size, (2175, 3072))
+        self.assertEqual(plan_ai.inference_size(694, 980, .01), (694, 980))
+        self.assertEqual(plan_ai.inference_size(3072, 694, .05), (3072, 694))
+        self.assertEqual(plan_ai.inference_size(10, 10, 1), (40, 40))
+        sx, sy = size[0] / 694, size[1] / 980
+        raw = [wall([100 * sx, 10 * sy, 11 * sx, 200 * sy])]
+        boxes = plan_ai.page_detections(raw, (694, 980), size)
+        result, _ = proposals(boxes, width=694, height=980, metres_per_pixel=scale)
+        self.assertAlmostEqual(result[0]["a"][0], 105.5)
+        self.assertAlmostEqual(result[0]["b"][1], 210)
+        self.assertAlmostEqual(result[0]["thickness"], .5)
+
     def test_device_policy_prefers_gpu_and_reports_missing_acceleration(self):
         self.assertEqual(select_backend("auto", True, True, True), ("cuda", ""))
         self.assertEqual(select_backend("auto", False, True, True), ("directml", ""))

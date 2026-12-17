@@ -148,6 +148,24 @@ def proposals_from_detections(detections, width, height, metres_per_pixel,
     return [entry[0] for entry in kept], False
 
 
+def inference_size(width: int, height: int, metres_per_pixel: float) -> tuple[int, int]:
+    """Fit coarse sheets to the published D-FINE scale, within the tile budget.
+
+    The model card recommends 60–70 px doors. Use an approximate 85 cm door as
+    a scale reference, never a constraint on the geometry of the actual plan.
+    """
+    factor = min(MAX_EDGE / max(width, height), 4.0, max(1.0, 65 * metres_per_pixel / 0.85))
+    return round(width * factor), round(height * factor)
+
+
+def page_detections(detections, original: tuple[int, int], prepared: tuple[int, int]):
+    """Undo each rounded image dimension separately before metric filtering."""
+    sx, sy = original[0] / prepared[0], original[1] / prepared[1]
+    for detection in detections:
+        x, y, w, h = detection["bbox"]
+        yield {**detection, "bbox": [x * sx, y * sy, w * sx, h * sy]}
+
+
 def analyse_rgba(rgba: bytes, width: int, height: int, metres_per_pixel: float, *,
                  min_length=0.8, min_thickness=0.06, max_thickness=0.6, model_dir=None, device="auto") -> dict:
     """Infer locally from the placed sheet. The caller cancels its subprocess.
@@ -167,8 +185,15 @@ def analyse_rgba(rgba: bytes, width: int, height: int, metres_per_pixel: float, 
     # Transparent drawings must have the same white background as the viewer.
     background = Image.new("RGBA", image.size, (255, 255, 255, 255))
     image = Image.alpha_composite(background, image).convert("RGB")
+    size = inference_size(width, height, metres_per_pixel)
+    if size != image.size:
+        image = image.resize(size, Image.Resampling.BICUBIC)
     detections, runtime, warnings = infer_local(image, _directory(model_dir), device, REVISION, _load)
-    walls, truncated = proposals_from_detections(detections, width, height, metres_per_pixel,
+    runtime["inferenceSize"] = list(size)
+    if size != (width, height):
+        warnings.append(f"Calibrated scan enlarged from {width} × {height} to {size[0]} × {size[1]} pixels for recognition.")
+    boxes = page_detections(detections, (width, height), size)
+    walls, truncated = proposals_from_detections(boxes, width, height, metres_per_pixel,
                                                 min_length, min_thickness, max_thickness)
     return {"walls": walls, "truncated": truncated, "model": MODEL_INFO.copy(), "runtime": runtime,
             "warnings": [*warnings, "AI predicts wall boxes, not semantic masks. Check axes, widths and openings before creating IFC walls.",

@@ -6,6 +6,24 @@ The model is [Digitalpresso D-FINE STR](https://huggingface.co/digitalpresso/flo
 
 The publisher licenses weights and inference code under [Apache-2.0](https://huggingface.co/digitalpresso/floorplan-dfine-str/blob/main/LICENSE). Installation preserves the publisher's `LICENSE`, `NOTICE` and model card. Upstream [D-FINE](https://github.com/Peterande/D-FINE) is also Apache-2.0 and is pinned to commit `956d1709314c2c6a4df6f34de232054578a7449f`. Training data retains its own terms, as described in the model card. We do not redistribute training data. CubiCasa5K and MitUNet were considered, but their published weights carry noncommercial restrictions.
 
+## Reading a low-resolution drawing
+
+Calibrate a long known distance first. This controls the width filter and the image scale used inside the model. Re-run recognition explicitly after changing the calibration or detector options. Resuming a saved draft keeps its previous geometry.
+
+The browser compares adjacent grayscale profiles between parallel faces to find repeated diagonal hatching even when the pale infill falls below the ink threshold. It can follow a continuous face past a short interruption in the opposite face, suppress a thin edge inside a wider core and reject repeated stair treads. When both faces break, matching hatching alone does not close the gap.
+
+Local AI prepares coarse images according to the [model card’s scale recommendation](https://huggingface.co/digitalpresso/floorplan-dfine-str#limitations) of approximately 60–70 pixels across a door. An 85 cm reference width targets 65 pixels. Enlargement stops at 4× or 3072 pixels on the longer side, whichever comes first. The model's boxes are mapped back separately along X and Y before filtering dimensions. The server reports the prepared image dimensions in `runtime.inferenceSize`. Enlargement helps the detector recognize the drawing style. It cannot restore missing construction details.
+
+In the viewer a measured run wins over an equivalent box. A wider, confident box may replace narrow overlapping finish marks or recover one incomplete run at a matching width. Check adjoining openings, glazing, cabinetry and stairs. A window drawn between continuous exterior faces can be proposed as part of a solid wall. The width is an estimate based on raster spacing, even when the editor displays it to the centimetre.
+
+### Other detectors considered
+
+* [xmarva/floorplan-detection](https://github.com/xmarva/floorplan-detection) provides MMDetection models and a FastAPI service. Its API returns box corners for walls and rooms. The project documents weaker results on small walls and a limit of 100 boxes per image.
+* [FloorCAD YOLOv8n-seg](https://huggingface.co/mudasir13cs/floorcad-yolov8n-seg) predicts masks for a broad CAD symbol vocabulary. Its reported overall mask mAP50 is 0.187 on the publisher’s validation data.
+* [GreenMap YOLO11x-OBB](https://huggingface.co/GreenMap/yolo11x-blueprint-wall-detector) supports rotated boxes. Its wall definition explicitly includes individual layers for quantity takeoff, so using these predictions would still require resolving overlapping finish layers.
+
+These are model-card comparisons. The datasets and evaluation criteria differ. The local integration uses D-FINE and the same calibrated raster measurements on CPU and GPU.
+
 ## Installation on Windows
 
 Run the following command from the repository root with [uv](https://docs.astral.sh/uv/getting-started/installation/) available. The script also recognizes `node_modules/.local-uv/uv.exe` when that local bootstrap is installed.

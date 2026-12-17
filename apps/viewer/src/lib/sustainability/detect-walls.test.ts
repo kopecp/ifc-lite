@@ -55,6 +55,37 @@ function expectWalls(input: DetectionInput, expected: Shape[]): DetectedWall[] {
 
 describe('Sustainability raster wall proposals', () => {
   for (const horizontal of [true, false]) {
+    it(`measures a pale ${horizontal ? 'horizontal' : 'vertical'} masonry core across one interrupted face`, () => {
+      // 22 px/m. Both rows of the dark anti-aliased stroke exceed the 6 cm
+      // minimum. Every diagonal is too pale to survive the linework threshold.
+      const input = raster(256, 256, { metresPerPixel: 1 / 22, minLength: .8, maxThickness: .6, threshold: 165 });
+      for (let x = 20; x < 220; x++) {
+        for (let y = 40; y <= 52; y++) {
+          if (y === 52 && x >= 106 && x < 121) continue;
+          const value = y <= 41 || y === 52 ? 104 : [244, 224, 184, 232][(x + y) % 4];
+          paint(input, horizontal ? x : y, horizontal ? y : x, 1, 1, value);
+        }
+      }
+      const shape = (lo: number, hi: number): Shape => horizontal
+        ? { a: [lo, 46.75], b: [hi, 46.75], thickness: 11.5 * input.metresPerPixel }
+        : { a: [46.75, lo], b: [46.75, hi], thickness: 11.5 * input.metresPerPixel };
+      expectWalls(input, [shape(20, 220)]);
+      // When both faces stop, the gap is an opening even with identical
+      // aligned runs on both sides.
+      if (horizontal) paint(input, 106, 40, 15, 13, 255);
+      else paint(input, 40, 106, 13, 15, 255);
+      expectWalls(input, [shape(20, 106), shape(121, 220)]);
+    });
+  }
+
+  it('ignores a flight of stair treads but keeps an adjacent real partition', () => {
+    const input = raster(256, 256, { metresPerPixel: 1 / 22, minLength: .8, maxThickness: .6, threshold: 165 });
+    for (let i = 0; i < 10; i++) paint(input, 20, 40 + i * 6, 28, 1, i < 4 ? 181 : 79);
+    paint(input, 77, 40, 100, 4, 80);
+    expectWalls(input, [{ a: [77, 42], b: [177, 42], thickness: 4 / 22 }]);
+  });
+
+  for (const horizontal of [true, false]) {
     it(`uses the full ${horizontal ? 'horizontal' : 'vertical'} hatched core and finish faces instead of narrow finish strips`, () => {
       const input = raster(256, 256, { minThickness: 0.02, maxThickness: 0.4 });
       hatchedWall(input, horizontal, 20, 220, 40, 70);

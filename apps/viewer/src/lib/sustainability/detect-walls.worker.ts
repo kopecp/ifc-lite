@@ -3,6 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { detectWalls, type DetectionInput } from './detect-walls';
 
-self.onmessage = ({ data }: MessageEvent<DetectionInput>) => {
-  self.postMessage(detectWalls(data));
+import { detectVectorWalls, type VectorInput } from './vector-walls';
+
+self.onmessage = ({ data }: MessageEvent<DetectionInput | VectorInput>) => {
+  self.postMessage('paths' in data ? detectVectorWalls(data) : detectWalls(data));
 };

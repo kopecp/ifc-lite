@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { hasWallHatching } from './detect-wall-hatching';
+import { withinStairFlight } from './detect-wall-stairs';
 
 /** Local raster heuristic. Its output needs visual review before IFC authoring. */
 export interface DetectedWall {
@@ -38,6 +39,7 @@ interface Candidate {
   centre: number;
   thickness: number;
   score: number;
+  faces?: readonly [Band, Band];
 }
 
 interface Budget {
@@ -71,14 +73,16 @@ function validate(input: DetectionInput): void {
 }
 
 /** Composite transparent source pixels onto white before thresholding. */
-function darkPixels(input: DetectionInput): Uint8Array {
+function darkPixels(input: DetectionInput) {
   const mask = new Uint8Array(input.width * input.height);
+  const gray = new Uint8Array(mask.length);
   for (let pixel = 0, offset = 0; pixel < mask.length; pixel++, offset += 4) {
     const luminance = (77 * input.rgba[offset] + 150 * input.rgba[offset + 1] + 29 * input.rgba[offset + 2]) / 256;
-    const gray = 255 - (255 - luminance) * input.rgba[offset + 3] / 255;
-    mask[pixel] = gray < 255 && gray <= input.threshold && input.rgba[offset + 3] > 0 ? 1 : 0;
+    const value = 255 - (255 - luminance) * input.rgba[offset + 3] / 255;
+    gray[pixel] = Math.round(value);
+    mask[pixel] = value < 255 && value <= input.threshold && input.rgba[offset + 3] > 0 ? 1 : 0;
   }
-  return mask;
+  return { mask, gray, width: input.width, height: input.height };
 }
 
 /** Sweep long runs into bands. One missing transverse pixel row is tolerated. */
@@ -152,10 +156,10 @@ function collectBands(mask: Uint8Array, width: number, height: number, horizonta
 
 function candidatesFromBands(bands: Band[], horizontal: boolean, minLength: number,
   minThickness: number, maxThickness: number, candidates: Candidate[], budget: Budget,
-  raster: { mask: Uint8Array; width: number; height: number }): void {
+  raster: ReturnType<typeof darkPixels>): void {
   const add = (candidate: Candidate) => {
     // Very short, wide marks are more often symbols or text than wall runs.
-    if (candidate.hi - candidate.lo < Math.max(minLength, candidate.thickness * 3)) return false;
+    if (candidate.hi - candidate.lo < Math.max(minLength, candidate.thickness * (candidate.faces ? 2 : 3))) return false;
     if (candidates.length >= MAX_CANDIDATES_PER_AXIS) {
       budget.truncated = true;
       return false;
@@ -175,11 +179,23 @@ function candidatesFromBands(bands: Band[], horizontal: boolean, minLength: numb
       const thickness = centre(second) - centre(first);
       if (thickness > maxThickness) break;
       const lo = Math.max(first.lo, second.lo), hi = Math.min(first.hi, second.hi);
-      if (thickness < Math.max(6, minThickness) || hi - lo < Math.max(minLength, thickness * 3)
-        || hi - lo < Math.min(first.hi - first.lo, second.hi - second.lo) * 0.8) continue;
+      if (thickness < Math.max(6, minThickness) || hi - lo < Math.max(minLength, thickness * 2)
+        || hi - lo < Math.min(first.hi - first.lo, second.hi - second.lo) * 0.6) continue;
       if (++hatchChecks > MAX_HATCH_CHECKS_PER_AXIS) { budget.truncated = true; break; }
-      if (hasWallHatching(raster.mask, raster.width, raster.height, horizontal, lo, hi, first.last, second.first)) {
-        add({ horizontal, lo, hi, centre: (centre(first) + centre(second)) / 2, thickness, score: 0.97 });
+      const mid = (centre(first) + centre(second)) / 2;
+      const known = candidates.some(w => w.faces && Math.abs(mid - w.centre) <= 0.75
+        && Math.abs(w.thickness - thickness) <= 1 && Math.max(lo - w.hi, w.lo - hi) <= thickness * 3);
+      if (hasWallHatching(raster.mask, raster.width, raster.height, horizontal,
+        lo, hi, first.last, second.first, raster.gray, known)) {
+        // A T junction interrupts one face while the opposite face continues.
+        // Require an identical continuous stroke, so a door in both faces stays open.
+        const extension = candidates.find(w => w.faces && (w.faces[0] === first || w.faces[1] === second)
+          && Math.abs(mid - w.centre) <= 0.75 && Math.abs(w.thickness - thickness) <= 1
+          && Math.max(lo - w.hi, w.lo - hi) <= thickness * 1.8);
+        if (extension) {
+          extension.lo = Math.min(lo, extension.lo);
+          extension.hi = Math.max(hi, extension.hi);
+        } else add({ horizontal, lo, hi, centre: mid, thickness, score: 0.99, faces: [first, second] });
       }
     }
     if (hatchChecks > MAX_HATCH_CHECKS_PER_AXIS || budget.pairChecks > MAX_PAIR_CHECKS_PER_AXIS) break;
@@ -245,7 +261,7 @@ function uniqueCandidates(candidates: Candidate[], budget: Budget): Candidate[] 
     || Number(b.horizontal) - Number(a.horizontal) || a.centre - b.centre || a.lo - b.lo);
   const accepted: Candidate[] = [];
   for (const candidate of candidates) {
-    if (accepted.some(other => other.score === 0.97 && encloses(other, candidate))) continue;
+    if (accepted.some(other => other.faces && encloses(other, candidate))) continue;
     if (accepted.some(other => other.horizontal === candidate.horizontal
       && Math.abs(other.centre - candidate.centre) <= Math.max(1, Math.min(other.thickness, candidate.thickness) * 0.4)
       && overlap(other, candidate) >= 0.8 * Math.min(other.hi - other.lo, candidate.hi - candidate.lo))) continue;
@@ -262,7 +278,7 @@ function encloses(outer: Candidate, inner: Candidate): boolean {
   return outer.horizontal === inner.horizontal
     && inner.centre - inner.thickness / 2 >= outer.centre - outer.thickness / 2 - 2
     && inner.centre + inner.thickness / 2 <= outer.centre + outer.thickness / 2 + 2
-    && overlap(outer, inner) >= (inner.hi - inner.lo) * 0.8;
+    && overlap(outer, inner) >= (inner.hi - inner.lo) * (inner.thickness < outer.thickness / 2 ? 0.5 : 0.8);
 }
 
 /** Join nearby perpendicular ends at their axis intersection, including T ends. */
@@ -287,7 +303,7 @@ function joinAxes(candidates: Candidate[], minLength: number, gap: number): Cand
       }
     }
   }
-  return joined.filter(wall => wall.hi - wall.lo >= Math.max(minLength, wall.thickness * 3));
+  return joined.filter(wall => wall.hi - wall.lo >= Math.max(minLength, wall.thickness * (wall.faces ? 2 : 3)));
 }
 
 /**
@@ -298,7 +314,7 @@ function joinAxes(candidates: Candidate[], minLength: number, gap: number): Cand
  */
 export function detectWalls(input: DetectionInput): { walls: DetectedWall[]; truncated: boolean } {
   validate(input);
-  const mask = darkPixels(input);
+  const raster = darkPixels(input);
   // Subpixel thickness cannot be recovered, and runs below eight pixels are
   // deliberately rejected to suppress glyph fragments at low resolution.
   const minLength = Math.max(8, input.minLength / input.metresPerPixel);
@@ -310,13 +326,18 @@ export function detectWalls(input: DetectionInput): { walls: DetectedWall[]; tru
   for (const horizontal of [true, false]) {
     const axisBudget: Budget = { truncated: false, pairChecks: 0 };
     const axisCandidates: Candidate[] = [];
-    const bands = collectBands(mask, input.width, input.height, horizontal, minLength, gap, axisBudget);
-    candidatesFromBands(bands, horizontal, minLength, minThickness, maxThickness, axisCandidates, axisBudget,
-      { mask, width: input.width, height: input.height });
+    const bands = collectBands(raster.mask, input.width, input.height, horizontal, minLength, gap, axisBudget);
+    candidatesFromBands(bands, horizontal, minLength, minThickness, maxThickness, axisCandidates, axisBudget, raster);
     candidates.push(...axisCandidates);
     budget.truncated ||= axisBudget.truncated;
   }
-  const walls = joinAxes(uniqueCandidates(candidates, budget), minLength, gap).map((candidate): DetectedWall => ({
+  const compact = uniqueCandidates(candidates, budget).filter(w => {
+    if ((w.hi - w.lo) * input.metresPerPixel > 1.8) return true;
+    const mid = (w.lo + w.hi) / 2;
+    return !withinStairFlight(raster.gray, raster.width, raster.height,
+      w.horizontal ? mid : w.centre, w.horizontal ? w.centre : mid, input.metresPerPixel);
+  });
+  const walls = joinAxes(compact, minLength, gap).map((candidate): DetectedWall => ({
     a: candidate.horizontal ? [candidate.lo, candidate.centre] : [candidate.centre, candidate.lo],
     b: candidate.horizontal ? [candidate.hi, candidate.centre] : [candidate.centre, candidate.hi],
     thickness: candidate.thickness * input.metresPerPixel,
