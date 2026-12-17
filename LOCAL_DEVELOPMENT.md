@@ -34,11 +34,25 @@ służy [osobna konfiguracja VPN i zaproszeń](docs/guide/local-vpn-collaboratio
    się po wyborze rysunku. Zatwierdź wybrane ściany zgodnie z opisem poniżej.
 6. Uzupełnij ściany, płyty, dachy i otwory. **Make rooms** pozwala też utworzyć
    pomieszczenia z zamkniętych obrysów ścian. Zweryfikuj wysokości i granice.
-   Zapisz model IFC. Eksport **Energy** korzysta z istniejących pomieszczeń
+   Wyeksportuj model IFC. Eksport **Energy** korzysta z istniejących pomieszczeń
    `IfcSpace` w jednym modelu. Dostępne są HBJSON i DFJSON.
 
-**Przed zamknięciem strony** zachowaj oryginalny PDF. Samo **Place reference**
-umieszcza podkład w sesji. Wyeksportuj rejestrację, aby zachować kalibrację.
+## Co można zapisać przed zamknięciem strony
+
+Pełny [zapis projektu roboczego](docs/architecture/working-project.md) jest
+w planie. **Niezatwierdzone propozycje ścian i ich poprawki znikają po
+zamknięciu okna przeglądu.** Dziś można zachować osobno poniższe dane.
+
+| Co chcesz zachować | Jak to zrobić w obecnym viewerze |
+| --- | --- |
+| Własny model z poziomami, siatką i utworzonymi ścianami | W **Changes** wybierz **Export modified IFC…**. Kontynuuj pracę, otwierając wyeksportowany plik. **Changes only (JSON delta)** służy do przekazania zmian. |
+| Zestaw modeli branżowych | **File → Federation → Save Federation Setup** zapisuje konfigurację do pliku `.federation.json`. Zachowaj też pliki IFC. W pustej sesji wybierz **Open Federation Setup → Choose source files**, sprawdź dopasowania i kliknij **Restore federation**. |
+| Ręczne obroty i przesunięcia modeli | W **File → Federation → Reposition models → Save or restore placements** wybierz **Export placements**. Przywracaj na tych samych wersjach źródeł przez **Open placement file → Import positions**. |
+| Położenie i kalibrację podkładów | W bibliotece **Appearance** użyj **Export drawing registration**. JSON nie zawiera obrazów. Po **Import drawing registration** opcja **Relink original image** wymaga identycznego PNG/JPEG. Zachowaj też PDF. Sam PDF może wymagać ponownego umieszczenia strony. |
+
+Po eksporcie zmieniony IFC ma inną zawartość. Sprawdź jego dopasowanie
+i położenie, zanim zaczniesz pracować na nim w odtworzonej federacji.
+
 Do trwałej adnotacji użyj **Save into model** i sprawdź model oraz kondygnację.
 **Image** wymaga eksportu IFCZIP z teksturą. **PDF vectors** przenosi obsługiwaną
 geometrię rysunku. Zapis adnotacji wymaga obsługiwanego modelu IFC4 lub IFC4X3

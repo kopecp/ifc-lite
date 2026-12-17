@@ -2,8 +2,9 @@
 
 Audyt z 17 grudnia 2026 obejmuje lokalną rozbudowę pełnego viewera.
 [Uruchamianie i pierwszy projekt](../../LOCAL_DEVELOPMENT.md) opisuje obsługę
-wdrożonego etapu. Są już dostępne propozycje ścian z rzutów. Eksport gbXML
-i generator powłoki pozostają w planie.
+wdrożonego etapu. Są już dostępne propozycje ścian z rzutów. Następny krok to
+[zapis projektu roboczego](working-project.md), wspólny dla obu zakładek.
+Eksport gbXML i generator powłoki pozostają w planie.
 
 ## Istniejące elementy do ponownego użycia
 
@@ -39,7 +40,7 @@ Pierwszy etap grupuje istniejące operacje w zakładce Sustainability.
 3. Narysować siatkę osi, nadać rozstawy i sprawdzić jednostki.
 4. W Appearance wybrać stronę PDF, skalibrować znany odcinek i umieścić podkład.
 5. Ręcznie odrysować ściany, płyty, otwory i zamknięte przestrzenie `IfcSpace`.
-6. Zapisać model IFC, wyeksportować HBJSON i sprawdzić raport przestrzeni.
+6. Wyeksportować model IFC oraz HBJSON i sprawdzić raport przestrzeni.
 
 Przyciski uruchamiają istniejące polecenia i panele, zachowując uprawnienia,
 Undo/Redo oraz wybór modelu. Obsługę poziomów i import PDF zapewniają wspólne moduły.
@@ -83,6 +84,24 @@ wykrywa odcinki. Konwersja rzutu do BIM wymaga dalszej interpretacji architekton
 Wymiary rozpoznane przez OCR mogą posłużyć do zaproponowania kalibracji.
 Zmiana skali wymaga zatwierdzenia przez użytkownika.
 Obsługa zakrzywionych ścian i nietypowych symboli wymaga osobnych przykładów.
+
+## Etap 2A — zapis i wznowienie projektu roboczego
+
+**Plan przed etapem 3.** Użytkownik ma móc przerwać sprawdzanie ścian, zapisać
+projekt, zamknąć przeglądarkę i następnego dnia wrócić na tę samą kondygnację.
+Zapis ma działać także od pierwszej edycji pustego modelu, bez eksportu IFC.
+
+1. Dodać w **File** otwieranie projektu, zapis i zapis pod nową nazwą. Własny
+   model zachować razem ze zmianami, poziomami, siatką, podkładami i szkicami.
+2. Pozwolić podłączać IFC architektury, konstrukcji, fasady i otoczenia jako
+   odnośniki tylko do odczytu. Pamiętać ich położenie, widoczność i rewizje.
+3. Rozdzielić ponowne wskazanie przeniesionego pliku od przyjęcia nowej wersji.
+   Brak źródła pokazać w projekcie. Zachować zależne dane do czasu jego powrotu.
+4. Pozostawić osobny eksport modelu do IFC. Później dodać przenośną kopię ZIP
+   oraz odzyskiwanie zmian po awarii.
+
+[Projekt techniczny i kryteria odbioru](working-project.md) opisują proponowany
+folder projektu, mechanizmy IFC Lite do ponownego użycia i granice współpracy przez VPN.
 
 ## Etap 3 — topologia energetyczna i DesignBuilder
 
