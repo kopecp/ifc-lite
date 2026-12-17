@@ -14,6 +14,11 @@ function openWorkspace(action: 'openSustainabilityLevels' | 'openStoreyPdfRefere
 
 export const ENGINEERING_SURFACE_COMMANDS = [
   {
+    id: 'file:working-project', labelKey: 'project.title', keywords: 'open save project folder zip references',
+    category: 'Tools', icon: Layers, surfaces: ['ribbon'], enabled: () => true,
+    run: c => c.contextAction?.(),
+  },
+  {
     id: 'model:levels', labelKey: 'engineering.levels', keywords: 'sustainability levels storeys elevation floor height',
     category: 'Tools', icon: Layers, surfaces: ['palette', 'ribbon'], enabled: s => s.canEditInSession,
     run: () => openWorkspace('openSustainabilityLevels'),
@@ -29,8 +34,18 @@ export const ENGINEERING_SURFACE_COMMANDS = [
     run: c => c.contextAction?.(),
   },
   {
+    id: 'sustainability:analytical', labelKey: 'engineering.analytical', keywords: 'analytical energy zones gbXML HBJSON DesignBuilder',
+    category: 'Tools', icon: Layers, surfaces: ['ribbon'], enabled: () => true,
+    run: c => c.contextAction?.(),
+  },
+  {
     id: 'sustainability:workflow', labelKey: 'engineering.workflow', keywords: 'sustainability workflow help',
     category: 'Learn', icon: HelpCircle, surfaces: ['ribbon'], enabled: () => true,
+    run: c => c.contextAction?.(),
+  },
+  {
+    id: 'cfd:shell', labelKey: 'engineering.cfd.shell', keywords: 'cfd external shell envelope STL',
+    category: 'Tools', icon: Layers, surfaces: ['ribbon'], enabled: () => true,
     run: c => c.contextAction?.(),
   },
   {

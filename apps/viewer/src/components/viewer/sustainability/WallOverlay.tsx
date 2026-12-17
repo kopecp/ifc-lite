@@ -140,6 +140,8 @@ export function WallOverlay({ canvas, size, walls, selected, tool, thickness, sn
       <button type="button" className="rounded border px-2 py-1" onClick={() => { setZoom(100); if (viewport.current) { viewport.current.scrollTop = 0; viewport.current.scrollLeft = 0; } }}>{t('wallReview.fit')}</button>
     </div>
     <div ref={attachViewport} className="h-[58dvh] min-h-64 overflow-auto rounded-lg border bg-muted"><div className="relative mx-auto" style={{ width: fitWidth ? screenWidth : zoom + '%' }}><div ref={attachPage} />
+      {/* This is the interactive drawing surface. It owns focus, pointer capture, Enter and Escape. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions */}
       <svg aria-label={t('wallReview.drawingCanvas')} tabIndex={0} role="application" className={`absolute inset-0 h-full w-full touch-none select-none ${tool === 'pan' ? 'cursor-grab' : 'cursor-crosshair'}`}
         viewBox={`0 0 ${width} ${height}`} onPointerDown={background} onPointerMove={move} onPointerUp={event => finish(event)}
         onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onContextMenu={event => event.preventDefault()}

@@ -14,7 +14,7 @@ import { RibbonCommandLargeButton } from '../ribbon/command-button';
 const WallReviewDialog = lazyChunk(() => import('./WallReviewDialog'));
 
 /** Open on the selected placed reference. Never infer a page from the PDF picker. */
-export function DetectWallsButton({ referenceId, disabled }: { referenceId?: string; disabled?: boolean }) {
+export function DetectWallsButton({ referenceId, disabled, plan }: { referenceId?: string; disabled?: boolean; plan?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const readOnly = useViewerStore(s => s.collabRoomId !== null && !s.canCollabEdit());
@@ -30,7 +30,9 @@ export function DetectWallsButton({ referenceId, disabled }: { referenceId?: str
   }
   return <Dialog open={open} onOpenChange={change}>
     <DialogTrigger asChild>
-      {referenceId
+      {plan
+        ? <Button type="button" className="h-5 px-2 text-2xs" size="sm" variant="outline" disabled={blocked}>{t('wallReview.openEditor')}</Button>
+        : referenceId
         ? <Button type="button" className="my-1 w-full" size="sm" variant="outline" disabled={blocked}>{t('engineering.detectWalls')}</Button>
         : <RibbonCommandLargeButton commandId="model:detect-walls" icon={Search} triggerOnly
           aria-disabled={blocked || undefined} tooltip={readOnly ? t('mutationPermission.roleRequired') : undefined} />}

@@ -100,7 +100,10 @@ export default function WallReviewDialog({ referenceId, onClose }: { referenceId
       <label className="flex min-w-0 items-center gap-3">
         {t('wallReview.source')}
         <select className="h-8 min-w-0 max-w-full rounded border bg-background px-2" value={source}
-          onChange={event => setSource(event.target.value)}>
+          onChange={event => {
+            setSource(event.target.value);
+            setRun(previous => ({ settings: defaults, generation: previous.generation + 1, rerun: false }));
+          }}>
           <option value="">{t('wallReview.choose')}</option>
           {[...references.values()].map((item, index) => {
             const name = sources.find(s => s.id === item.sourceId)?.name ?? t('appearance.referenceLibrary.defaultDrawingName', { n: index + 1 });

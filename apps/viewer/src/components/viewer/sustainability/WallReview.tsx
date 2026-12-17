@@ -32,14 +32,13 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
   const [failure, setFailure] = useState(initial.error), [badWidth, setBadWidth] = useState(false);
   const [height, setHeight] = useState(String(settings.height ?? target.wallHeight));
   const [labels, setLabels] = useState<readonly PlanText[]>([]), [pickedLabel, setPickedLabel] = useState<PlanText>();
-  const [textError, setTextError] = useState(''), [textBusy, setTextBusy] = useState(false), [ocr, setOcr] = useState(false);
+  const [textError, setTextError] = useState(''), [textBusy, setTextBusy] = useState(true), [ocr, setOcr] = useState(false);
   const { walls, selected } = history.present;
   const editing = walls.filter(wall => selected.includes(wall.id)), current = editing[0];
   const included = walls.filter(wall => wall.include);
   const valid = !badWidth && Number(height) >= 0.01 && Number(height) <= 1000;
   useEffect(() => {
     const controller = new AbortController();
-    setTextBusy(true); setTextError(''); setLabels([]); setPickedLabel(undefined);
     void readPlanText(analysis, controller.signal, ocr).then(items => { if (!controller.signal.aborted) setLabels(items); })
       .catch((error: unknown) => { if (!controller.signal.aborted) { console.warn('[Wall review] Text extraction failed', error); setTextError(message(error)); } })
       .finally(() => { if (!controller.signal.aborted) setTextBusy(false); });
@@ -122,7 +121,7 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
     const match = original && walls.find(wall => wall.a[0] === original.a[0] && wall.a[1] === original.a[1] && wall.b[0] === original.b[0] && wall.b[1] === original.b[1]);
     if (match) select(match.id, false);
   }
-  return <div onKeyDown={keyboard} className="space-y-2">
+  return <fieldset aria-label={t('wallReview.title')} onKeyDownCapture={keyboard} className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-muted-foreground">{t('wallReview.size', {
       w: target.widthMetres.toFixed(2), h: target.heightMetres.toFixed(2), mm: (metresPerPixel * 1000).toFixed(1), id: String(target.storeyId),
     })}</p>{initial.restored && <output>{t('wallReview.restored')}</output>}</div>
@@ -162,7 +161,9 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
             setHeight(event.target.value); if (event.target.validity.valid) changeSettings({ height: event.target.valueAsNumber });
           }} /></label>
         <details open={Boolean(pickedLabel)}><summary className="cursor-pointer font-medium">{t('wallReview.textTitle', { n: labels.length })}</summary>
-          <label className="my-2 flex items-center gap-2"><input type="checkbox" checked={ocr} onChange={event => setOcr(event.target.checked)} />{t('wallReview.ocr')}</label>
+          <label className="my-2 flex items-center gap-2"><input type="checkbox" checked={ocr} onChange={event => {
+            setTextBusy(true); setTextError(''); setLabels([]); setPickedLabel(undefined); setOcr(event.target.checked);
+          }} />{t('wallReview.ocr')}</label>
           {textBusy && <output>{t('wallReview.textBusy')}</output>}
           {textError && <p role="alert" className="break-words text-destructive">{textError} {t('wallReview.serviceHelp')}</p>}
           <ul className="max-h-36 overflow-y-auto">{labels.map((label, index) => <li key={index}><button type="button" className="w-full break-words py-1 text-left hover:bg-accent"
@@ -181,5 +182,5 @@ export function WallReview({ analysis, onClose }: { analysis: PlanAnalysis; onCl
       <Button variant="outline" disabled={!editing.length || !valid} onClick={() => accept(editing)}>{t('wallReview.create', { n: editing.length })}</Button>
       <Button disabled={!included.length || !valid} onClick={() => accept(included)}>{t('wallReview.acceptIncluded', { n: included.length })}</Button>
     </div>
-  </div>;
+  </fieldset>;
 }

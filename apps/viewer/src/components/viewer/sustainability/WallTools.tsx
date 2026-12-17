@@ -22,11 +22,11 @@ export function WallTools(p: Props) {
     <Button size="sm" variant="outline" disabled={!p.selected} onClick={p.onSplit}>{t('wallReview.splitHalf')}</Button>
     <Button size="sm" variant="outline" disabled={p.selected < 2} onClick={() => p.onMerge(false)}>{t('wallReview.merge')}</Button>
     <Button size="sm" variant="outline" disabled={p.selected !== 2} onClick={() => p.onMerge(true)}>{t('wallReview.mergeFaces')}</Button>
-    <label className="flex items-center gap-1 px-2">{t('wallReview.newWidth')}<input className="h-7 w-16 rounded border bg-background px-1" type="number" min={1} max={2000} step={1}
+    <label className="flex items-center gap-1 px-2">{t('wallReview.newWidth')}<input className="h-7 w-16 rounded border bg-background px-1" type="number" required min={1} max={2000} step={1}
       value={Math.round(p.settings.thickness * 100)} onChange={event => { if (event.target.validity.valid) p.onSettings({ thickness: Math.round(event.target.valueAsNumber) / 100 }); }} /></label>
     {(['snap', 'ortho', 'layered', 'showText'] as const).map(key => <label key={key} className="flex items-center gap-1 px-1"><input type="checkbox"
       checked={p.settings[key]} onChange={event => p.onSettings({ [key]: event.target.checked })} />{t(`wallReview.${key}`)}</label>)}
-    <label className="flex items-center gap-1">{t('wallReview.tolerance')}<input className="h-7 w-14 rounded border bg-background px-1" type="number" min={0.1} max={1000} step="any"
+    <label className="flex items-center gap-1">{t('wallReview.tolerance')}<input className="h-7 w-14 rounded border bg-background px-1" type="number" required min={0.1} max={1000} step="any"
       value={Math.round(p.settings.tolerance * 10000) / 100} onChange={event => { if (event.target.validity.valid) p.onSettings({ tolerance: event.target.valueAsNumber / 100 }); }} /></label>
   </div>;
 }

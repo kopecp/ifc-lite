@@ -18,6 +18,7 @@ import { HudSegmented } from '../../viewport-ui/hud';
 import { WorkspaceStoreyControl } from '../model/WorkspaceStoreyChip';
 import { PlanWorkplaneHeight } from '../model/WorkplaneHeightControl';
 import { leaveModelWorkspace } from '../model/leave-model-workspace';
+import { DetectWallsButton } from '../sustainability/DetectWallsButton';
 
 export interface PlanHeaderProps {
   grid: boolean;
@@ -39,6 +40,7 @@ const iconButton = 'inline-flex h-5 w-5 items-center justify-center rounded-sm t
 export function PlanHeader({ grid, onToggleGrid, onFit, loading, simplified, failed, onRetry, layout }: PlanHeaderProps) {
   const { t } = useTranslation();
   const setModelLayout = useViewerStore((s) => s.setModelLayout);
+  const hasPlans = useViewerStore(s => s.appearanceReferences.size > 0);
   const leaveKey = primaryShortcutLabel('edit.toggleEditMode');
 
   return (
@@ -60,6 +62,7 @@ export function PlanHeader({ grid, onToggleGrid, onFit, loading, simplified, fai
         </span>
       )}
       <span className="flex-1" />
+      {hasPlans && <DetectWallsButton plan />}
       <button
         type="button"
         aria-pressed={grid}
