@@ -122,7 +122,7 @@ test('#12992 a normal prebuilt fetch repairs missing extras glue', async (t) => 
 
   // Local setup may need an explicitly selected published version while the
   // checkout's version is unpublished. Never infer a fallback from npm's latest.
-  await t.test('an explicit version fetches a compatible runtime without changing committed types', async () => {
+  async function fetchSelectedRuntime() {
     const overrideVersion = '0.0.0-override.1';
     const overrideJs = coreJs + 'export const selectedRelease = true;\n';
     const trackedTypes = [core, extras].map((stem) => readFileSync(join(root, 'packages/wasm', stem + '.d.ts')));
@@ -139,8 +139,9 @@ test('#12992 a normal prebuilt fetch repairs missing extras glue', async (t) => 
     await assert.rejects(run(process.execPath, [...args, '--force'], freshCache('no-fallback')), {
       stderr: /No matching version found/,
     });
-    const result = await run(process.execPath, [...args, '--version', overrideVersion], freshCache('override'));
-    assert.match(result.stdout, /Fetching @ifc-lite\/wasm@0\.0\.0-override\.1 from npm/);
+    const before = downloads;
+    await run(process.execPath, [...args, '--version', overrideVersion], freshCache('override'));
+    assert.equal(downloads, before + 1, 'the selected release is downloaded even with an installed runtime');
     assert.equal(readFileSync(join(root, 'packages/wasm', core + '.js'), 'utf8'), overrideJs);
     for (const [i, stem] of [core, extras].entries()) {
       assert.deepEqual(readFileSync(join(root, 'packages/wasm', stem + '.d.ts')), trackedTypes[i]);
@@ -165,9 +166,10 @@ test('#12992 a normal prebuilt fetch repairs missing extras glue', async (t) => 
     write('package/package.json', JSON.stringify(manifest));
     write('package/' + extras + '.js', extrasJs);
     write('packages/wasm/' + core + '.js', coreJs);
-  });
+  }
+  await t.test('an explicit version fetches a compatible runtime without changing committed types', fetchSelectedRuntime);
 
-  await t.test('invalid or unknown arguments fail before network access or runtime replacement', async () => {
+  async function rejectInvalidOptions() {
     const requestsBefore = requests;
     for (const invalid of [
       ['--version'], ['--version', '--force'], ['--version', 'latest'],
@@ -180,7 +182,8 @@ test('#12992 a normal prebuilt fetch repairs missing extras glue', async (t) => 
     }
     assert.equal(requests, requestsBefore);
     assert.equal(readFileSync(join(root, 'packages/wasm', core + '.js'), 'utf8'), coreJs);
-  });
+  }
+  await t.test('invalid or unknown arguments fail before network access or runtime replacement', rejectInvalidOptions);
 
   // A forced refresh must validate the tarball before replacing a working pair.
   for (const binary of [extras + '_bg.wasm', 'pkg-core/ifc-lite_bg.wasm']) {
