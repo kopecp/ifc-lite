@@ -38,6 +38,7 @@ export function GridPlaceBar({ gesture }: CommandHudProps<GridPlaceGesture>) {
           {t('grid.summary', { uAxes: formatLocaleNumber(locale, plan.uAxes), vAxes: formatLocaleNumber(locale, plan.vAxes) })}
         </span>
       )}
+      <span className="sr-only">{t('planGrid.spacingHint')}</span>
     </>
   );
 }

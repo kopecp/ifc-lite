@@ -17,6 +17,9 @@ import type { structuralGlyphsEn } from './catalogues/structural-glyphs.en';
 import type { structuralDeriveEn } from './catalogues/structural-derive.en';
 import type { agentBridgeEn } from './catalogues/agent-bridge.en';
 import type { a2uiEn } from './catalogues/a2ui.en';
+import type { planGridEn } from './catalogues/plan-grid.en';
+import type { wallReviewEn } from './catalogues/wall-review.en';
 
-export type LazyTranslationKey = keyof typeof flowReviewEn | keyof typeof retainedGeometryEn | keyof typeof registryEn | keyof typeof structuralGlyphsEn | keyof typeof structuralDeriveEn | keyof typeof agentBridgeEn | keyof typeof a2uiEn;
+export type LazyTranslationKey = keyof typeof flowReviewEn | keyof typeof retainedGeometryEn | keyof typeof registryEn | keyof typeof structuralGlyphsEn | keyof typeof structuralDeriveEn | keyof typeof agentBridgeEn | keyof typeof a2uiEn
+  | keyof typeof planGridEn | keyof typeof wallReviewEn;
 

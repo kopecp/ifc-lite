@@ -28,6 +28,7 @@ import { createPortal } from 'react-dom';
 
 import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useViewerStore } from '@/store';
+import { toGlobalIdFromModels } from '@/store/globalId';
 import type { ModelLayout } from '@/store/slices/authoringSessionSidebar';
 import { useTranslation } from '@/i18n';
 import { resolveWorkplane } from '@/lib/commands/modeling/registry';
@@ -50,6 +51,9 @@ import { usePlanViewport } from './usePlanViewport';
 import { PlanHeader } from './PlanHeader';
 import { usePlanGridAxes } from './usePlanGridAxes';
 import { DesignGridLayer, gridLabelRadius } from './DesignGridLayer';
+import { designGridDimensions, pickDesignGrid } from './plan-design-grid';
+import { GridDimensionLayer } from './GridDimensionLayer';
+import { PlanGridFields } from './PlanGridFields';
 import { PlanReferenceLayer, usePlanReferences } from './PlanReferenceLayer';
 import { CutLayer, GhostLayer, GridLayer, HighlightLayer, SnapLayer, toScreen } from './PlanLayers';
 
@@ -102,6 +106,7 @@ function usePlanFrame(): { plane: Workplane | null; axes: WallAxis[] } {
 export function PlanView({ layout, headerHost, hidden = false }: { layout: ModelLayout; headerHost?: HTMLElement | null; hidden?: boolean }) {
   const { t } = useTranslation();
   const session = useViewerStore((s) => s.session);
+  const models = useViewerStore((s) => s.models);
   const selectedIds = useViewerStore((s) => s.selectedEntityIds);
   const selectedId = useViewerStore((s) => s.selectedEntityId);
   // The renderer highlights both: the global-id set and the scalar selection.
@@ -110,7 +115,10 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
   const { plane, axes } = usePlanFrame();
   const designGrids = usePlanGridAxes();
   const cut = usePlanCut(hidden ? null : session?.modelId ?? null, session?.storeyId ?? null, plane);
-  const handles = usePlanHandles(plane, cut.polygons);
+  const handles = usePlanHandles(plane, cut.polygons, designGrids);
+  const selectedGridAxes = useMemo(() => designGrids.filter(axis => session && selected.has(toGlobalIdFromModels(models, session.modelId, axis.gridId))), [designGrids, selected, session, models]);
+  const selectedGridIds = useMemo(() => new Set(selectedGridAxes.map(axis => axis.gridId)), [selectedGridAxes]);
+  const gridDimensions = useMemo(() => designGridDimensions(selectedGridAxes), [selectedGridAxes]);
   const [grid, setGrid] = useState(true);
   const [hovered, setHovered] = useState<number | null>(null);
   const [hoveredHandle, setHoveredHandle] = useState<PlanHandle | null>(null);
@@ -132,7 +140,7 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
     return double ? 2 : 1;
   };
 
-  const gridMargin = useMemo(() => designGrids.reduce((margin, axis) => Math.max(margin, gridLabelRadius(axis.AxisTag) + 2), 0), [designGrids]);
+  const gridMargin = useMemo(() => designGrids.reduce((margin, axis) => Math.max(margin, gridLabelRadius(axis.AxisTag) + 36), 0), [designGrids]);
   const references = usePlanReferences(plane);
   const frame = useCallback((w: number, h: number) => fitPlan(cut.polygons, cut.lines, [...axes, ...designGrids], w, h, gridMargin, references.corners), [cut.polygons, cut.lines, axes, designGrids, gridMargin, references.corners]);
   // A hidden plan's empty cut is not its content: frame only once it shows and its cut settles.
@@ -179,6 +187,13 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
   const handleAt = (e: { clientX: number; clientY: number }): PlanHandle | null => {
     const at = localAt(e);
     return at && fit ? pickPlanHandle(handles, at.local, 1 / fit.scale) : null;
+  };
+
+  const pickAt = (point: Vec2): number | null => {
+    const body = pickPlanEntity(cut.polygons, point);
+    if (body !== null) return body;
+    const gridId = fit ? pickDesignGrid(designGrids, point, 1 / fit.scale) : null;
+    return gridId !== null && session ? toGlobalIdFromModels(models, session.modelId, gridId) : null;
   };
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -228,7 +243,7 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
     if (!selecting()) return;
     const at = localAt(e);
     setHoveredHandle(handleAt(e));
-    setHovered(at ? pickPlanEntity(cut.polygons, at.local) : null);
+    setHovered(at ? pickAt(at.local) : null);
   };
 
   /** A command press that ends without a release (cancelled, or its capture taken away) drops what it started. */
@@ -251,7 +266,7 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
     releasePointer(e.currentTarget, e.pointerId);
     if (!p || p.moved || p.pan || !selecting()) return;
     const at = localAt(e);
-    if (at) selectFromPlan(pickPlanEntity(cut.polygons, at.local), e.shiftKey);
+    if (at) selectFromPlan(p.handle ? selectedId : pickAt(at.local), e.shiftKey);
   };
 
   const onDoubleClick = () => {
@@ -262,7 +277,7 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
     e.preventDefault();
     if (commandRunsOnPlane()) return;
     const at = localAt(e);
-    const id = at ? pickPlanEntity(cut.polygons, at.local) : null;
+    const id = at ? pickAt(at.local) : null;
     useViewerStore.getState().openContextMenu(id, e.clientX, e.clientY);
   };
 
@@ -297,16 +312,22 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
           {fit && (
             <>
               <GridLayer grid={gridLines} width={size.width} height={size.height} />
-              <DesignGridLayer axes={designGrids} fit={fit} />
+              <DesignGridLayer axes={designGrids} fit={fit} selected={selectedGridIds}
+                hovered={designGrids.find(axis => session && toGlobalIdFromModels(models, session.modelId, axis.gridId) === hovered)?.gridId} />
               <CutLayer fit={fit} polygons={cut.polygons} lines={cut.lines} axes={axes} />
               <HighlightLayer fit={fit} polygons={cut.polygons} selected={selected} hovered={hovered} />
               {!commandOnPlane && <HandleLayer fit={fit} handles={handles} active={hoveredHandle} />}
+              {!commandOnPlane && <GridDimensionLayer dimensions={gridDimensions} toScreen={project} />}
               {commandOnPlane && <GhostLayer fit={fit} footprints={footprints} />}
               {commandOnPlane && Plan && ctx && <Plan gesture={gesture} ctx={ctx} toScreen={project} />}
               {commandOnPlane && <SnapLayer fit={fit} snap={runtime.snap} />}
             </>
           )}
         </svg>
+        {!hidden && <PlanGridFields />}
+        {!commandOnPlane && selectedGridAxes.length > 0 && <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded bg-background/90 px-2 py-1 text-2xs text-muted-foreground">
+          {t('planGrid.selectHint')}
+        </p>}
         {!plane && (
           <p className="pointer-events-none absolute inset-x-0 top-1/3 px-6 text-center text-xs text-muted-foreground">
             {t('modelWorkspace.plan.noPlane')}

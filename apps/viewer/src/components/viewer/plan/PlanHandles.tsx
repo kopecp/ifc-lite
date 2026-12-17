@@ -18,6 +18,9 @@ import type { Vec2 } from '@/lib/snap/types';
 import type { PlanCutPolygon } from './usePlanCut';
 import { toScreen } from './PlanLayers';
 import { PLAN_HANDLE_RADIUS_PX, selectedPlanHandles, type PlanHandle } from './plan-handles';
+import type { GridAxisSegment } from '@ifc-lite/create';
+import { toGlobalIdFromModels } from '@/store/globalId';
+import { designGridCentre } from './plan-design-grid';
 
 /** Arrow heads either side of a slide handle, along the wall (screen px). */
 function slideArrows(x: number, y: number, ux: number, uy: number): string {
@@ -84,7 +87,7 @@ function outlineCentre(polygons: readonly PlanCutPolygon[], globalId: number): V
 }
 
 /** The selected element's handles in the plan of `plane`, kept current through edits, selection and tool changes. */
-export function usePlanHandles(plane: Workplane | null, polygons: readonly PlanCutPolygon[]): PlanHandle[] {
+export function usePlanHandles(plane: Workplane | null, polygons: readonly PlanCutPolygon[], grids: readonly GridAxisSegment[] = []): PlanHandle[] {
   const selectedId = useViewerStore((s) => s.selectedEntityId);
   const selectedIds = useViewerStore((s) => s.selectedEntityIds);
   const activeTool = useViewerStore((s) => s.activeTool);
@@ -92,8 +95,11 @@ export function usePlanHandles(plane: Workplane | null, polygons: readonly PlanC
   const editEnabled = useViewerStore((s) => s.editEnabled);
   const collabRole = useViewerStore((s) => s.collabRole);
   const session = useViewerStore((s) => s.session);
+  const models = useViewerStore((s) => s.models);
   return useMemo(() => {
     void selectedIds; void activeTool; void mutationVersion; void editEnabled; void collabRole; void session;
-    return selectedPlanHandles(useViewerStore.getState(), plane, selectedId === null ? null : outlineCentre(polygons, selectedId));
-  }, [plane, polygons, selectedId, selectedIds, activeTool, mutationVersion, editEnabled, collabRole, session]);
+    const centre = selectedId === null ? null : outlineCentre(polygons, selectedId)
+      ?? designGridCentre(grids.filter(axis => session && toGlobalIdFromModels(models, session.modelId, axis.gridId) === selectedId));
+    return selectedPlanHandles(useViewerStore.getState(), plane, centre);
+  }, [plane, polygons, grids, models, selectedId, selectedIds, activeTool, mutationVersion, editEnabled, collabRole, session]);
 }

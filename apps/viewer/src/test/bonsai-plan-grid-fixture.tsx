@@ -16,6 +16,7 @@ import { render, advance } from '@/test/render';
 import { addGridIn } from '@/store/slices/mutation-curtain-grid';
 import { emptyPlacementState } from '@/lib/model-placement/state';
 import { PlanView } from '@/components/viewer/plan/PlanView';
+import { getMaxExpressId } from '@/hooks/ingest/viewerModelIngest';
 
 export const MODEL = 'bonsai', STOREY = 42;
 
@@ -44,7 +45,7 @@ export async function fixture(count: 1 | 2, options: FixtureOptions = {}) {
     // @raw-entity-enumeration-ok test fixture verifies one freshly parsed source storey before creating any mutation view
     assert.ok(parsed.entityIndex.byType.get('IFCBUILDINGSTOREY')?.includes(STOREY));
     const model = { ...fixtureModel(id, { idOffset: count === 1 ? 0 : (i + 1) * 1_000_000 }),
-      ifcDataStore: parsed, geometryResult: useViewerStore.getState().geometryResult };
+      ifcDataStore: parsed, maxExpressId: getMaxExpressId(parsed, []), geometryResult: useViewerStore.getState().geometryResult };
     models.set(id, model);
     views.set(id, new MutablePropertyView(parsed.properties ?? null, id));
   }
@@ -71,7 +72,7 @@ export async function fixture(count: 1 | 2, options: FixtureOptions = {}) {
     const model = models.get(MODEL)!;
     const exported = new StepExporter(model.ifcDataStore!, views.get(MODEL)).export({ schema: 'IFC4' });
     const loaded = await new IfcParser().parseColumnar(exported.content.slice().buffer, { disableWorkerScan: true });
-    models.set(MODEL, { ...model, ifcDataStore: loaded });
+    models.set(MODEL, { ...model, ifcDataStore: loaded, maxExpressId: getMaxExpressId(loaded, []) });
     views.set(MODEL, new MutablePropertyView(loaded.properties ?? null, MODEL));
     useViewerStore.setState({ models: new Map(models), mutationViews: new Map(views), storeEditors: new Map() });
   }

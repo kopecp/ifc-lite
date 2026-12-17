@@ -5,15 +5,17 @@
 import { memo } from 'react';
 import type { GridAxisSegment } from '@ifc-lite/create';
 import { sX, sY, type Fit } from '@/lib/rooms/plate-geometry';
+import { gridLabelRadius } from './plan-design-grid';
 
-/** Label radius in CSS pixels; Fit reserves the same space at axis ends. */
-export const gridLabelRadius = (AxisTag: string): number => Math.max(12, AxisTag.length * 3 + 4);
+export { gridLabelRadius } from './plan-design-grid';
 
 /** Actual IfcGridAxis lines and their exact AxisTags, mapped from storey-local
  * metres through the plan's shared Fit. Bubbles stay legible while zooming. */
-export const DesignGridLayer = memo(function DesignGridLayer({ axes, fit }: {
+export const DesignGridLayer = memo(function DesignGridLayer({ axes, fit, selected = new Set<number>(), hovered = null }: {
   axes: readonly GridAxisSegment[];
   fit: Fit;
+  selected?: ReadonlySet<number>;
+  hovered?: number | null;
 }) {
   return (
     <g data-plan-layer="design-grids" className="stroke-overlay-ink-muted" strokeWidth={0.75} pointerEvents="none">
@@ -22,7 +24,10 @@ export const DesignGridLayer = memo(function DesignGridLayer({ axes, fit }: {
         const b = [sX(fit, axis.b[0]), sY(fit, axis.b[1])];
         const radius = gridLabelRadius(axis.AxisTag);
         return (
-          <g key={`${axis.gridId}:${axis.axisId}`} data-plan-grid={axis.gridId} data-plan-grid-axis={axis.axisId}>
+          <g key={`${axis.gridId}:${axis.axisId}`} data-plan-grid={axis.gridId} data-plan-grid-axis={axis.axisId}
+            data-plan-grid-selected={selected.has(axis.gridId) || undefined}
+            className={selected.has(axis.gridId) || hovered === axis.gridId ? 'stroke-overlay-accent' : undefined}
+            strokeWidth={selected.has(axis.gridId) ? 2 : hovered === axis.gridId ? 1.5 : undefined}>
             <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeDasharray="8 4 2 4" />
             {[a, b].map(([x, y], end) => (
               <g key={end}>

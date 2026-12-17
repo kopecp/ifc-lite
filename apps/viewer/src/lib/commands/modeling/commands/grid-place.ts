@@ -39,10 +39,11 @@ const spacing = (id: string, key: 'spacingU' | 'spacingV', labelKey: CommandFiel
 });
 
 const FIELDS: readonly CommandField<GridPlaceGesture>[] = [
-  { id: 'width', labelKey: 'modelingCommand.field.width', unit: 'm', group: 'rect', read: side(0), write: (g, v) => ({ ...g, width: Math.abs(v) }) },
-  { id: 'depth', labelKey: 'modelingCommand.field.depth', unit: 'm', group: 'rect', read: side(1), write: (g, v) => ({ ...g, depth: Math.abs(v) }) },
+  // Typing in the plan starts with the grid's bay spacing; Tab reaches the other family and extents.
   spacing('spacingU', 'spacingU', 'grid.field.spacingU'),
   spacing('spacingV', 'spacingV', 'grid.field.spacingV'),
+  { id: 'width', labelKey: 'modelingCommand.field.width', unit: 'm', group: 'rect', read: side(0), write: (g, v) => ({ ...g, width: Math.abs(v) }) },
+  { id: 'depth', labelKey: 'modelingCommand.field.depth', unit: 'm', group: 'rect', read: side(1), write: (g, v) => ({ ...g, depth: Math.abs(v) }) },
 ];
 
 export const GRID_PLACE: ModelingCommand<GridPlaceGesture> = {
