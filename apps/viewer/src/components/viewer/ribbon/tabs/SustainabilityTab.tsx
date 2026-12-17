@@ -7,6 +7,7 @@ import { RibbonGroup, RibbonGroupDivider, RibbonSmallStack } from '../primitives
 import { EngineeringCommandButton as Command } from './EngineeringCommandButton';
 import { EngineeringExports } from './EngineeringExports';
 import { EngineeringGuide } from './EngineeringGuide';
+import { DetectWallsButton } from '../../sustainability/DetectWallsButton';
 
 /** Task-oriented shortcuts to the shared IFC model and its authoring tools. */
 export function SustainabilityTab() {
@@ -22,6 +23,7 @@ export function SustainabilityTab() {
         <Command commandId="tool:grid" icon={Drawing} writesModel />
       </RibbonSmallStack>
       <Command commandId="model:pdf-reference" icon={FilePdf} large writesModel />
+      <DetectWallsButton />
     </RibbonGroup>
     <RibbonGroupDivider />
     <RibbonGroup label={t('engineering.model')}>

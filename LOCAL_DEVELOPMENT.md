@@ -29,7 +29,10 @@ służy [osobna konfiguracja VPN i zaproszeń](docs/guide/local-vpn-collaboratio
    kolejnej kondygnacji powtórz wybór strony i kalibrację. Rzut uwzględnia
    widoczne podkłady na tej samej rzędnej, także z innych modeli. Po zmianie
    rzędnej lub przesunięciu modelu trzeba ponownie dopasować podkład.
-5. Odrysuj ściany, płyty, dachy i otwory. **Make rooms** pozwala też utworzyć
+5. Kliknij **Sustainability → Detect walls** albo **Detect walls** przy podkładzie
+   w bibliotece. Przy kilku podkładach sprawdź nazwę i stronę. Analiza rozpoczyna
+   się po wyborze rysunku. Zatwierdź wybrane ściany zgodnie z opisem poniżej.
+6. Uzupełnij ściany, płyty, dachy i otwory. **Make rooms** pozwala też utworzyć
    pomieszczenia z zamkniętych obrysów ścian. Zweryfikuj wysokości i granice.
    Zapisz model IFC. Eksport **Energy** korzysta z istniejących pomieszczeń
    `IfcSpace` w jednym modelu. Dostępne są HBJSON i DFJSON.
@@ -44,8 +47,44 @@ podkładów. Źródłowe PDF-y nie są synchronizowane.
 
 **CFD** grupuje narzędzia do zestawiania modeli, sprawdzania ich położenia
 i eksportu geometrii źródłowej IFC/GLB. [Opis kolejnych etapów](docs/architecture/sustainability-cfd.md)
-obejmuje rozpoznawanie ścian ze skanów i wektorów, topologię stref, wymianę
+obejmuje rozwój rozpoznawania ścian, topologię stref, wymianę
 z DesignBuilderem i uproszczoną, zamkniętą powłokę CFD.
+
+## Sprawdzanie ścian przed utworzeniem IFC
+
+1. Obrysy i przerywane osie to propozycje. Kliknij ścianę na podkładzie lub na
+   liście. Przeciągnij oś, aby ją przesunąć, albo uchwyt na końcu, aby ją skrócić
+   lub wydłużyć. **Reset wall** przywraca pierwotną propozycję.
+2. Wpisz grubość w pełnych centymetrach. **Apply to selected** przenosi tę
+   grubość na wszystkie zaznaczone pozycje. Przy jednoznacznym opisie w warstwie
+   tekstowej, np. „gr. 24 cm”, można wybrać **Use 24 cm**. Sprawdź, czy opis
+   dotyczy tej ściany. Ręczne wpisanie wysokości w metrach ustala stałą wysokość.
+3. Odznacz niepotrzebne pozycje i użyj **Create selected**. **Accept all**
+   obejmuje wszystkie propozycje, również odznaczone. Powstają elementy
+   `IfcWall` na aktywnej kondygnacji. Jedno **Ctrl+Z** cofa całą serię.
+
+Analiza działa lokalnie na obrazie umieszczonej strony, także na skanie.
+Rozpoznaje poziome i pionowe pasma oraz pary kresek względem krawędzi arkusza.
+Nie interpretuje automatycznie skosów, łuków, drzwi ani okien. Na skanie bez
+warstwy tekstowej ocenia geometrię bez odczytu napisów. Zaokrąglenie do 1 cm
+nie gwarantuje takiej dokładności pomiaru. Sprawdź skalę, rozdzielczość i przerwy.
+W **Detection settings** podnieś próg dla jasnych kresek lub zawęź zakres
+grubości i zwiększ minimalną długość, aby odsiać szrafy i linie wymiarowe. **Run again**
+zastępuje bieżące propozycje i ich poprawki. Limit wynosi 200 propozycji.
+
+## Osie w widoku Plan
+
+W **Place grids** ustaw rozstaw **U** i **V** w metrach. Stałe pola w rogu
+rzutu pozwalają też wpisać szerokość i głębokość. **Tab** zmienia pole, a
+**Enter** zatwierdza wpisaną wartość. Kliknij pierwszy narożnik,
+sprawdź podgląd i kliknij drugi. Rozstaw obowiązuje dla całej rodziny osi.
+Ostatnie przęsło może być krótsze, żeby domknąć podany wymiar.
+
+Po zakończeniu polecenia klawiszem **Esc** w trybie wyboru kliknij linię albo etykietę osi.
+Jeżeli oś wypada poza rzutem, wybierz **Fit the plan to the view**.
+Przy równoległych osiach zobaczysz wymiary przęseł. Przeciągnij kwadratowy
+uchwyt w środku, żeby przesunąć całą siatkę. Rozstaw wstawionej siatki jest
+tylko do odczytu. Przesuwanie pojedynczej osi po zatwierdzeniu pozostaje do dodania.
 
 ## Odtworzenie środowiska na nowym komputerze
 

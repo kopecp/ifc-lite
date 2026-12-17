@@ -47,6 +47,7 @@ export const COMMAND_FEATURE: Readonly<Partial<Record<SurfaceCommandId, FeatureI
 
   'file:new-blank': 'edit.model',
   'model:pdf-reference': ['edit.model', PANEL_FEATURE.appearance],
+  'model:detect-walls': ['edit.model', PANEL_FEATURE.appearance],
   'tool:edit-mode': 'edit.model',
   'context:delete': 'edit.model',
 

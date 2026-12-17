@@ -2,8 +2,8 @@
 
 Audyt z 17 grudnia 2026 obejmuje lokalną rozbudowę pełnego viewera.
 [Uruchamianie i pierwszy projekt](../../LOCAL_DEVELOPMENT.md) opisuje obsługę
-wdrożonego etapu. Rozpoznawanie rzutów, eksport gbXML i generator powłoki
-pozostają w planie.
+wdrożonego etapu. Są już dostępne propozycje ścian z rzutów. Eksport gbXML
+i generator powłoki pozostają w planie.
 
 ## Istniejące elementy do ponownego użycia
 
@@ -46,26 +46,40 @@ Undo/Redo oraz wybór modelu. Obsługę poziomów i import PDF zapewniają wspó
 Zakładka CFD udostępnia dodawanie i inspekcję modeli, zmianę położenia,
 zapis ustawień federacji i eksport geometrii źródłowej IFC lub GLB.
 
-Automatyczne rozpoznawanie, nowy model analityczny i eksport gbXML należą do
+Nowy model analityczny i eksport gbXML należą do
 kolejnych etapów z osobnymi kryteriami odbioru. Obliczenia i generowanie siatki
 CFD pozostają poza zakresem.
 
 ## Etap 2 — propozycje ścian z PDF
 
-Dla PDF wektorowego wykorzystać istniejące dekodowanie PDF.js, transformacje,
-kalibrację i przygotowanie geometrii w Rust. Zachować raport pominięć.
-Znaczenie architektoniczne wykrytych kresek ustala osobny etap rozpoznawania.
-Dla skanów potrzebne są rasteryzacja, korekcja obrotu, segmentacja oraz
-wykrywanie odcinków i obszarów.
+W obu przypadkach analizujemy obraz zarejestrowanej strony PDF.js. Moduł
+[`analyse-reference`](../../apps/viewer/src/lib/sustainability/analyse-reference.ts)
+pobiera zasób podkładu i oblicza skalę fizyczną z narożników. Pracownik
+[`detect-walls`](../../apps/viewer/src/lib/sustainability/detect-walls.ts)
+szuka pasm i par linii w dwóch kierunkach arkusza. Zwraca osie, grubość
+i wynik dopasowania geometrycznego. Pula propozycji, liczba porównań i rozmiar
+obrazu mają ograniczenia. Skrócona analiza wyświetla ostrzeżenie.
+
+Warstwa podglądu przechowuje znormalizowane położenia osi i grubość w metrach.
+[`wall-labels`](../../apps/viewer/src/lib/sustainability/wall-labels.ts)
+pokazuje znalezione w pobliżu opisy z jednostkami i oznaczeniem grubości
+w warstwie tekstowej PDF. Opcjonalne opisy wymagają oryginału w sesji.
+[`commit-walls`](../../apps/viewer/src/lib/sustainability/commit-walls.ts)
+ponownie sprawdza uprawnienia, wersję modelu i podkład. Przekształca
+współrzędne na płaszczyznę kondygnacji i wywołuje istniejące narzędzia
+modelowania IFC w jednej transakcji. Połączenia L i T dotyczą nowych
+zaakceptowanych ścian. Podgląd nie zmienia modelu. MCP pozostaje bez zmian.
+
+### Dalsze możliwości
+
+Rozpoznawanie geometrii bezpośrednio z wektorów, prostowanie skanów i OCR
+napisów na samym obrazie pozostają do sprawdzenia na rzeczywistych przykładach.
 [Tesseract](https://github.com/tesseract-ocr/tessdoc/blob/main/README.md) rozpoznaje
 tekst. Odczyt PDF wymaga [wcześniejszej rasteryzacji](https://github.com/tesseract-ocr/tessdoc/blob/main/InputFormats.md),
 a rozpoznawanie ścian wymaga osobnego algorytmu.
 [OpenCV HoughLinesP](https://docs.opencv.org/4.5.0/d9/db0/tutorial_hough_lines.html)
 wykrywa odcinki. Konwersja rzutu do BIM wymaga dalszej interpretacji architektonicznej.
 
-Obie ścieżki zwracają wspólny, edytowalny zestaw propozycji obejmujący przebieg
-ściany, grubość, poziom, wysokość, pochodzenie i ocenę pewności. Najpierw pokazać
-model liniowy na podkładzie. Zatwierdzone propozycje zamieniać w elementy IFC.
 Wymiary rozpoznane przez OCR mogą posłużyć do zaproponowania kalibracji.
 Zmiana skali wymaga zatwierdzenia przez użytkownika.
 Obsługa zakrzywionych ścian i nietypowych symboli wymaga osobnych przykładów.

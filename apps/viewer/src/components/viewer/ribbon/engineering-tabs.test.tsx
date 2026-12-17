@@ -138,7 +138,7 @@ describe('Sustainability manual workflow', () => {
     useViewerStore.setState({ collabRole: 'viewer', collabRoomId: 'room' });
     const ui = render(<RibbonToolbar />);
     await openTab(ui, 'Sustainability');
-    for (const id of ['model:levels', 'tool:grid', 'tool:wall', 'tool:room', 'model:pdf-reference']) {
+    for (const id of ['model:levels', 'tool:grid', 'tool:wall', 'tool:room', 'model:pdf-reference', 'model:detect-walls']) {
       assert.equal(button(ui, id).getAttribute('aria-disabled'), 'true');
       click(button(ui, id));
     }
@@ -150,13 +150,22 @@ describe('Sustainability manual workflow', () => {
     assert.notEqual(button(ui, 'model:levels').getAttribute('aria-disabled'), 'true');
   });
 
-  it('opens workflow guidance without presenting PDF vectors as automatic wall recognition', async () => {
+  it('guides users to place a calibrated drawing before trying wall detection', async () => {
+    const ui = render(<RibbonToolbar />);
+    await openTab(ui, 'Sustainability');
+    click(button(ui, 'model:detect-walls'));
+    await until(() => Boolean(document.querySelector('[role="dialog"]')?.textContent?.includes('Place reference')));
+    assert.equal(useViewerStore.getState().session, null);
+  });
+
+  it('describes the wall review and the separate PDF embedding step', async () => {
     const ui = render(<RibbonToolbar />);
     await openTab(ui, 'Sustainability');
     click(button(ui, 'sustainability:workflow'));
     const dialog = document.querySelector('[role="dialog"]');
     assert.ok(dialog);
-    assert.match(dialog.textContent ?? '', /Automatic wall recognition and OCR are not implemented/);
+    assert.match(dialog.textContent ?? '', /Detect walls/);
+    assert.match(dialog.textContent ?? '', /dashed axes/);
     assert.match(dialog.textContent ?? '', /Save into model/);
     assert.match(dialog.textContent ?? '', /IFCZIP/);
   });
@@ -168,6 +177,7 @@ describe('Sustainability manual workflow', () => {
     assert.equal(ui.querySelector('[data-command-id="model:levels"]'), null);
     assert.equal(ui.querySelector('[data-command-id="tool:wall"]'), null);
     assert.equal(ui.querySelector('[data-command-id="model:pdf-reference"]'), null);
+    assert.equal(ui.querySelector('[data-command-id="model:detect-walls"]'), null);
     assert.ok(button(ui, 'sustainability:workflow'));
   });
 });

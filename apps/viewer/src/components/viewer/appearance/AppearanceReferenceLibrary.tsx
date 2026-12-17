@@ -5,6 +5,7 @@ import type { SectionPlaneConfig } from '@ifc-lite/drawing-2d';
 import { referenceDrawingCorners } from '@/lib/appearance/references/drawing';
 import { trackExportCompleted } from '@/lib/analytics';
 import { AppearanceAnnotationFields } from './AppearanceAnnotationFields';
+import { DetectWallsButton } from '../sustainability/DetectWallsButton';
 import { referenceFrameStatus } from '@/lib/appearance/reference-runtime/frame.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useChanged } from '@/hooks/useChanged';
@@ -182,6 +183,7 @@ export function AppearanceReferenceLibrary({ onEdit, disabled = false, plane }: 
           {edgeOn && <p className="px-1 text-2xs text-muted-foreground">{t('drawingUnderlay.reference.edgeOn')}</p>}
           <ReferenceOpacity name={name} value={reference.opacity} disabled={editsDisabled || wrongFrame}
             onCommit={opacity => perform(() => useViewerStore.getState().updateAppearanceReference(reference.id, { opacity }))} />
+          <DetectWallsButton referenceId={reference.id} disabled={blocked || missing || wrongFrame} />
           <AppearanceAnnotationFields referenceId={reference.id} name={name} disabled={editsDisabled || missing || wrongFrame} />
           {wrongFrame && <p className="mt-1 text-2xs text-amber-700 dark:text-amber-400">{t('appearance.referenceLibrary.wrongFrameNotice')}</p>}
           {missing && <div className="mt-1 space-y-1">

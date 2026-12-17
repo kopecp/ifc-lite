@@ -1,7 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-import { FileImage, HelpCircle, Layers } from 'lucide-react';
+import { FileImage, HelpCircle, Layers, ScanLine } from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import type { SurfaceCommandDefinition } from './surface-command-types';
 
@@ -22,6 +22,11 @@ export const ENGINEERING_SURFACE_COMMANDS = [
     id: 'model:pdf-reference', labelKey: 'engineering.pdf', keywords: 'sustainability pdf plan reference calibrate active level floor',
     category: 'Tools', icon: FileImage, surfaces: ['palette', 'ribbon'], enabled: s => s.canEditInSession,
     run: () => openWorkspace('openStoreyPdfReference'),
+  },
+  {
+    id: 'model:detect-walls', labelKey: 'engineering.detectWalls', keywords: 'sustainability detect walls plan scan pdf',
+    category: 'Tools', icon: ScanLine, surfaces: ['ribbon'], enabled: s => s.canEditInSession,
+    run: c => c.contextAction?.(),
   },
   {
     id: 'sustainability:workflow', labelKey: 'engineering.workflow', keywords: 'sustainability workflow help',
