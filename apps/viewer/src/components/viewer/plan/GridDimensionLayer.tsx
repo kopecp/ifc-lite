@@ -40,10 +40,10 @@ export function GridDimensionLayer({ dimensions, toScreen, onSpacing }: {
           {onSpacing && editing === dimension.key ? <GridSpacingInput value={dimension.metres}
             label={t('planGrid.spacingEdit', { family: dimension.family })}
             onApply={value => { onSpacing(dimension.family, value); setEditing(null); }} onCancel={() => setEditing(null)} />
-            : onSpacing ? <button type="button" className="h-6 w-full rounded border border-overlay-accent bg-background px-1 text-[11px] text-foreground tabular-nums"
+            : onSpacing ? <button type="button" className="h-6 w-full rounded border border-overlay-accent bg-background px-1 text-2xs text-foreground tabular-nums"
               aria-label={t('planGrid.spacingEdit', { family: dimension.family })} title={label}
               onClick={() => setEditing(dimension.key)}>{shown}</button>
-              : <span className="block rounded bg-background px-1 text-center text-[11px] text-foreground tabular-nums">{shown}</span>}
+              : <span className="block rounded bg-background px-1 text-center text-2xs text-foreground tabular-nums">{shown}</span>}
         </foreignObject>
       </g>;
     })}
