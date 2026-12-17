@@ -18,10 +18,11 @@ import type { structuralDeriveEn } from './catalogues/structural-derive.en';
 import type { agentBridgeEn } from './catalogues/agent-bridge.en';
 import type { a2uiEn } from './catalogues/a2ui.en';
 import type { planGridEn } from './catalogues/plan-grid.en';
+import type { sheetsEn } from './catalogues/sheets.en';
 import type { wallReviewEn } from './catalogues/wall-review.en';
 import type { analyticalEn } from './catalogues/analytical.en';
 import type { cfdEn } from './catalogues/cfd.en';
 
 export type LazyTranslationKey = keyof typeof flowReviewEn | keyof typeof retainedGeometryEn | keyof typeof registryEn | keyof typeof structuralGlyphsEn | keyof typeof structuralDeriveEn | keyof typeof agentBridgeEn | keyof typeof a2uiEn
-  | keyof typeof planGridEn | keyof typeof wallReviewEn | keyof typeof analyticalEn | keyof typeof cfdEn;
+  | keyof typeof sheetsEn | keyof typeof planGridEn | keyof typeof wallReviewEn | keyof typeof analyticalEn | keyof typeof cfdEn;
 

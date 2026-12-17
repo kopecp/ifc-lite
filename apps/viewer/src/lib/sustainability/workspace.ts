@@ -4,9 +4,8 @@
 import { closeEngineeringPane } from './engineering-pane';
 import { closeWallReview } from './wall-review-workspace';
 import { useViewerStore } from '@/store';
-import { buildStoreyWorkplane, isWorkplane } from '@/lib/commands/modeling/workplane';
-import { totalYupOffset, viewerToIfcAxes } from '@/lib/geo/coordinate-frame';
-import { placementFrameCoordinateInfo } from '@/lib/model-placement/persistence';
+import { sheetLevels } from './sheet-levels';
+import { showSheets } from './sheet-workspace';
 import { openStoreyManager } from '@/lib/storeys/storey-manager-open';
 import { mutationDenial } from '@/store/mutation-permission';
 import { resolve as t } from '@/i18n/registry';
@@ -20,30 +19,20 @@ export function openSustainabilityLevels(): void {
   openStoreyManager(useViewerStore.getState());
 }
 
-/** Freeze the active storey's floor in the existing calibrated reference workflow. */
+/** Use the live Plan and its storey switcher for placement and later edits. */
 export function openStoreyPdfReference(): void {
   const state = useViewerStore.getState();
   if (state.collabRoomId) throw new Error(t('appearance.reference.leaveRoom'));
   if (!state.enterModelWorkspace()) return;
-  closeEngineeringPane();
-  closeWallReview();
   const current = useViewerStore.getState();
   const session = current.session;
   if (!session || session.storeyId === null) throw new Error(t('modelWorkspace.storey.none'));
   const denial = mutationDenial(current, session.modelId);
   if (denial) throw new Error(denial);
-  // Use the floor, independent of the current tool's roof/workplane offset.
-  const plane = buildStoreyWorkplane(current, session.modelId, session.storeyId, 0);
-  if (!isWorkplane(plane)) throw new Error(plane.refused);
-  // Point A starts at the storey origin and A→B follows its local X axis.
-  // Undo the renderer's rebase exactly once, in the shared workspace frame.
-  const { origin, u } = plane.plane;
-  const offset = totalYupOffset(placementFrameCoordinateInfo(current));
-  const anchor = viewerToIfcAxes({ x: origin[0] + offset.x, y: origin[1] + offset.y, z: origin[2] + offset.z });
-  const direction = viewerToIfcAxes({ x: u[0], y: u[1], z: u[2] });
-  current.requestAppearanceReference({ settings: {
-    kind: 'planar', plane: 'xy', offsetU: anchor.x, offsetV: anchor.y, offsetW: anchor.z,
-    rotationDegrees: Math.atan2(direction.y, direction.x) * 180 / Math.PI, repeatS: false, repeatT: false,
-  } });
-  current.openPanelInHome('appearance', 'programmatic');
+  if (!sheetLevels(current).some(level => level.storeyId === session.storeyId)) throw new Error(t('modelWorkspace.storey.none'));
+  closeWallReview();
+  current.endCommand('switch');
+  current.setSessionStorey(session.storeyId);
+  if (current.modelLayout !== 'split' && current.modelLayout !== 'plan') current.setModelLayout('plan');
+  showSheets(current.appearanceReferences.size ? 'browse' : 'add');
 }

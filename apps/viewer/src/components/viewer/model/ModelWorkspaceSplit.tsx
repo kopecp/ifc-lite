@@ -26,6 +26,7 @@ import { ChunkErrorBoundary } from '@/components/ChunkErrorBoundary';
 import { lazyChunk } from '@/lib/lazy-chunk';
 import { LiveViewerScope, useViewerStore } from '@/store';
 import { loadBuiltinCommands } from '@/lib/commands/modeling/lazy-edit-commands';
+import { useEngineeringPane } from '@/lib/sustainability/engineering-pane';
 import { useWallReviewWorkspace } from '@/lib/sustainability/wall-review-workspace';
 import { MODEL_3D_MIN_PX, PLAN_MIN_PX, effectiveModelLayout, planPaneResize, planPaneWidth, splitFits, useMeasuredSplitWidth } from './model-layout';
 
@@ -43,7 +44,8 @@ export function ModelWorkspaceSplit({ children }: { children: ReactNode }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const width = useMeasuredSplitWidth(hostRef);
   const reviewingWalls = useWallReviewWorkspace(s => s.open);
-  const fullPlan = inWorkspace && reviewingWalls && pick === 'plan';
+  const sheets = useEngineeringPane(s => s.pane?.kind === 'sheets');
+  const fullPlan = inWorkspace && (reviewingWalls || sheets) && pick === 'plan';
   const layout = fullPlan ? 'plan' : effectiveModelLayout(pick, width);
   const planRef = useRef<PanelImperativeHandle>(null);
   const showPlan = inWorkspace && layout !== '3d';

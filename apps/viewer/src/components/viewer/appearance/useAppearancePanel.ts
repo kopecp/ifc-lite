@@ -50,7 +50,7 @@ function discardDraft(draft: Draft | null): void {
   finally { appearanceAssets.releaseOwner(draft.owner); }
 }
 
-export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPreview = false): AppearancePanelViewProps {
+export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPreview = false, sheetDefaults?: AppearanceDraftSettings): AppearancePanelViewProps {
   const models = useViewerStore(state => state.models);
   const activeModelId = useViewerStore(state => state.activeModelId);
   const mutationVersion = useViewerStore(state => state.mutationVersion);
@@ -58,15 +58,16 @@ export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPr
   const primarySelection = useViewerStore(state => state.selectedEntityId);
   const sources = useViewerStore(state => state.appearanceSources);
   const roomId = useViewerStore(state => state.collabRoomId);
-  const savedDraft = useRef(useViewerStore.getState().appearanceDraft).current;
+  const savedDraft = useRef(sheetDefaults ? null : useViewerStore.getState().appearanceDraft).current;
+  const standalone = !!sheetDefaults;
   const canResumeModel = !savedDraft?.modelId || models.has(savedDraft.modelId);
   const [chosenModel, setChosenModel] = useState<string | null>(canResumeModel ? savedDraft?.modelId ?? null : null);
   const modelId = chosenModel && models.has(chosenModel) ? chosenModel : activeModelId;
-  const [sourceId, setSourceId] = useState<string | null>(savedDraft
+  const [sourceId, setSourceId] = useState<string | null>(standalone ? null : savedDraft
     ? sources.find(source => source.id === savedDraft.sourceId)?.id ?? null : sources[0]?.id ?? null);
   const [scope, setScope] = useState<AppearanceScope>(canResumeModel && savedDraft ? savedDraft.scope
     : { kind: selection.size || primarySelection !== null ? 'selection' : 'model' });
-  const [settings, setSettings] = useState<AppearanceDraftSettings>({ ...(savedDraft?.settings ?? DEFAULT_APPEARANCE_SETTINGS), ...useViewerStore.getState().appearanceReferenceEntry?.settings });
+  const [settings, setSettings] = useState<AppearanceDraftSettings>(sheetDefaults ?? { ...(savedDraft?.settings ?? DEFAULT_APPEARANCE_SETTINGS), ...useViewerStore.getState().appearanceReferenceEntry?.settings });
   const [status, setStatus] = useState<AppearancePanelViewProps['status']>('idle');
   const [statusMessage, setStatusMessage] = useState<LocalizedMessage | undefined>(savedDraft && !savedDraft.previewEnabled
     ? translatedMessage('appearance.controller.adjustMapping') : undefined);
@@ -89,8 +90,11 @@ export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPr
   const selectedSource = sources.find(source => source.id === sourceId);
   const target = models.get(modelId ?? '');
   const faceMasks = useFaceMasks(modelId);
-  const owners = useMemo(() => appearanceOwners(useViewerStore.getState(), modelId ?? ''),
-    [models, modelId, selection, primarySelection, mutationVersion]);
+  const { reset, requests, reconcile } = faceMasks;
+  const owners = useMemo(() => {
+    void models; void selection; void primarySelection; void mutationVersion;
+    return appearanceOwners(useViewerStore.getState(), modelId ?? '');
+  }, [models, modelId, selection, primarySelection, mutationVersion]);
   const scopeResult = appearanceScope(catalogState?.modelId === modelId ? catalogState.catalog : null, owners.selectedProductIds, scope);
   const unavailableReason = useMemo(() => roomId ? translatedMessage('appearance.controller.leaveRoom')
     : !target?.ifcDataStore ? translatedMessage('appearance.controller.openIfc')
@@ -112,16 +116,16 @@ export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPr
   });
 
   useEffect(() => {
-    useViewerStore.getState().saveAppearanceDraft({ intent, modelId, sourceId, scope, settings, previewEnabled });
-  }, [intent, modelId, sourceId, scope, settings, previewEnabled]);
+    if (!standalone) useViewerStore.getState().saveAppearanceDraft({ intent, modelId, sourceId, scope, settings, previewEnabled });
+  }, [standalone, intent, modelId, sourceId, scope, settings, previewEnabled]);
 
   // Store-backed automation and the panel controls share one logical draft.
-  useEffect(() => useViewerStore.subscribe((state, previous) => {
+  useEffect(() => standalone ? undefined : useViewerStore.subscribe((state, previous) => {
     const next = state.appearanceDraft;
     if (!next || next === previous.appearanceDraft || JSON.stringify(next) === JSON.stringify({ intent, modelId, sourceId, scope, settings, previewEnabled })) return;
     setChosenModel(next.modelId); setSourceId(next.sourceId); setScope(next.scope);
     setSettings(next.settings); setPreviewEnabled(next.previewEnabled);
-  }), [intent, modelId, sourceId, scope, settings, previewEnabled]);
+  }), [standalone, intent, modelId, sourceId, scope, settings, previewEnabled]);
 
   useEffect(() => {
     mounted.current = true;
@@ -180,7 +184,7 @@ export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPr
       const previous = draft.current; draft.current = null;
       discardDraft(previous);
       snapshot.current = null;
-      faceMasks.reset();
+      reset();
       return;
     }
     if (suspendPreview || !previewEnabled || !sourceId) {
@@ -216,13 +220,13 @@ export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPr
         if (!currentScope.productIds.length) throw new AppearanceValidationError('appearance.controller.emptyScope');
         const renderer = getGlobalRenderer();
         if (!renderer) throw new AppearanceValidationError('appearance.controller.rendererNotReady');
-        const masks = settings.representationPolicy === 'evaluatedOccurrence' ? faceMasks.requests(currentScope.productIds) : undefined;
+        const masks = settings.representationPolicy === 'evaluatedOccurrence' ? requests(currentScope.productIds) : undefined;
         const prepared = await prepareNativeAppearancePlan({ snapshot: currentSnapshot, productIds: currentScope.productIds,
           sourceId, selectedSource, settings, planner: worker, owner, signal: controller.signal, faceMasks: masks });
         const { source, plan } = prepared;
         // A stale or spent face selection is dropped here with its diagnostic; the
         // mask change re-runs this effect, so this plan is not staged.
-        if (faceMasks.reconcile(plan, modelId, id => `IFC object #${id}`).diagnostics.length) {
+        if (reconcile(plan, modelId, id => `IFC object #${id}`).diagnostics.length) {
           setStatusMessage(translatedMessage('appearance.controller.faceSelectionChanged')); return;
         }
         if (!plan.items.length) {
@@ -250,7 +254,7 @@ export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPr
       } finally { if (!adopted) appearanceAssets.releaseOwner(owner); }
     })(); }, 250);
     return () => { clearTimeout(timer); controller.abort(); if (!adopted) appearanceAssets.releaseOwner(owner); };
-  }, [replanToken, failedReplanToken, applyRun.busy, intent, modelId, sourceId, selectedSource, settings, owners, scope, unavailableReason, mutationVersion, previewEnabled, suspendPreview, faceMasks.masks]);
+  }, [replanToken, failedReplanToken, applyRun.busy, intent, modelId, sourceId, selectedSource, settings, owners, scope, unavailableReason, mutationVersion, previewEnabled, suspendPreview, faceMasks.masks, reset, requests, reconcile]);
 
   async function upload(file: File): Promise<void> {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) { await pdfSource.upload(file); return; }
@@ -297,7 +301,7 @@ export function useAppearancePanel(intent: AppearanceIntent = 'apply', suspendPr
     setPreviewEnabled(false);
     const previous = draft.current; draft.current = null;
     discardDraft(previous);
-    faceMasks.reset();
+    reset();
     setConvertedObjects([]); setShowingOriginal(false); setStatus('idle'); setStatusMessage(translatedMessage('appearance.controller.discarded'));
   }
   function compare(original: boolean): void {

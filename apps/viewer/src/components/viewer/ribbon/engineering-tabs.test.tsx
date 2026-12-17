@@ -17,7 +17,8 @@ import { calibratePdfAppearance, pdfLandmarkAt } from '@/lib/appearance/pdf/cali
 import { DEFAULT_APPEARANCE_SETTINGS, appearanceMapping } from '@/lib/appearance/settings';
 import { StoreyManager } from '../model/storeys/StoreyManager';
 import { EngineeringWorkspace } from '../engineering/EngineeringWorkspace';
-import { closeEngineeringPane } from '@/lib/sustainability/engineering-pane';
+import { sheetLevels } from '@/lib/sustainability/sheet-levels';
+import { closeEngineeringPane, useEngineeringPane } from '@/lib/sustainability/engineering-pane';
 import { RibbonToolbar } from './RibbonToolbar';
 
 const initialState = useViewerStore.getState();
@@ -90,10 +91,13 @@ describe('Sustainability manual workflow', () => {
       const ui = render(<RibbonToolbar />);
       await openTab(ui, 'Sustainability');
       click(button(ui, 'model:pdf-reference'));
-      await until(() => useViewerStore.getState().appearanceReferenceEntry !== null);
+      await until(() => useEngineeringPane.getState().pane?.kind === 'sheets');
       const state = useViewerStore.getState();
-      assert.equal(state.sidebarActivePanel, 'appearance');
-      assert.deepEqual(state.appearanceReferenceEntry?.settings, {
+      assert.notEqual(state.modelLayout, '3d');
+      assert.equal(state.session?.storeyId, UPPER_STOREY);
+      const level = sheetLevels(state).find(item => item.storeyId === state.session?.storeyId);
+      assert.deepEqual(level?.settings, {
+        ...DEFAULT_APPEARANCE_SETTINGS,
         kind: 'planar', plane: 'xy', offsetU: 8, offsetV: -5, offsetW: 3,
         rotationDegrees: 0, repeatS: false, repeatT: false,
       }, 'the reference lies on the 3m floor, independent of source units');
@@ -117,8 +121,11 @@ describe('Sustainability manual workflow', () => {
     const ui = render(<RibbonToolbar />);
     await openTab(ui, 'Sustainability');
     click(button(ui, 'model:pdf-reference'));
-    await until(() => useViewerStore.getState().appearanceReferenceEntry !== null);
-    const mapping = appearanceMapping({ ...DEFAULT_APPEARANCE_SETTINGS, ...useViewerStore.getState().appearanceReferenceEntry?.settings });
+    await until(() => useEngineeringPane.getState().pane?.kind === 'sheets');
+    const current = useViewerStore.getState();
+    const level = sheetLevels(current).find(item => item.storeyId === current.session?.storeyId);
+    assert.ok(level);
+    const mapping = appearanceMapping(level.settings);
     assert.ok(mapping.kind === 'planar');
     const data = await readFile(new URL('tests/fixtures/appearance/pdf-fidelity-report/control-transforms-accepted.pdf', root));
     const pdf = await import('pdfjs-dist/legacy/build/pdf.mjs');

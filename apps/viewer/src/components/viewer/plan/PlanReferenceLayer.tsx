@@ -9,16 +9,20 @@ import { referenceRenderCorners } from '@/lib/appearance/reference-runtime/frame
 import type { Workplane } from '@/lib/commands/modeling/types';
 import { sX, sY, type Fit } from '@/lib/rooms/plate-geometry';
 import { drawReferenceImages } from '../drawing-reference-images';
+import type { RegisteredAppearanceReference } from '@/lib/appearance/references/types';
 
 // An engineering reference is frozen in space. Match its full plane to the
 // storey floor to sub-millimetre accuracy, independent of the tool's offset.
 const FLOOR_TOLERANCE_M = 0.0001;
 
-function projectFloor(plane: Workplane | null) {
+function projectFloor(plane: Workplane | null, preview?: RegisteredAppearanceReference | null) {
   if (!plane || plane.spec.kind !== 'storey') return [];
-  const { offset } = plane.spec;
+  const { offset, storeyId } = plane.spec;
   const state = useViewerStore.getState();
-  return [...state.appearanceReferences.values()].flatMap(record => {
+  const records = new Map(state.appearanceReferences);
+  if (preview) records.set(preview.id, preview);
+  return [...records.values()].flatMap(record => {
+    if (record.storey && (record.storey.modelId !== plane.modelId || record.storey.storeyId !== storeyId)) return [];
     if (!record.visible || record.opacity <= 0 || !appearanceAssets.get(record.assetId)) return [];
     const render = referenceRenderCorners(record, state);
     if (!render) return [];
@@ -33,21 +37,21 @@ function projectFloor(plane: Workplane | null) {
   });
 }
 
-export function usePlanReferences(plane: Workplane | null) {
+export function usePlanReferences(plane: Workplane | null, preview?: RegisteredAppearanceReference | null) {
   const records = useViewerStore(s => s.appearanceReferences);
   const revision = useViewerStore(s => s.referenceRevision);
   const geometry = useViewerStore(s => s.geometryResult);
   return useMemo(() => {
     // The projection reads the current asset inventory and the renderer rebase.
     void records; void revision; void geometry;
-    const projected = projectFloor(plane);
+    const projected = projectFloor(plane, preview);
     return {
       projected,
       corners: projected.flatMap(ref => ref.corners.map(p => [p.x, p.y] as const)),
       // Refit when a sheet is placed, never on a new wall or a bitmap decode.
       frameKey: JSON.stringify(projected.map(ref => ref.record.id)),
     };
-  }, [plane, records, revision, geometry]);
+  }, [plane, records, revision, geometry, preview]);
 }
 
 /** Reuse the drawing renderer for rotation, calibration and opacity. The SVG

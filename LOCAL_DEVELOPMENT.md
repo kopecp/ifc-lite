@@ -69,16 +69,15 @@ lokalny projekt poza pokojem. Nowe szkice, PDF-y i ich kalibracje pozostają lok
    edytowany model i widok **Split**, żeby mieć obok siebie rzut i 3D.
 2. W **Levels** ustaw nazwy, rzędne i wysokości kondygnacji. Wybierz aktywną
    kondygnację w trybie Model. Użyj **Place grids** do wstawienia osi i rozstawów.
-3. Wybierz **PDF on level**, plik PDF i stronę albo obraz JPG lub PNG. Na podglądzie wskaż dwa punkty o znanej
-   odległości, np. przecięcia osi na jednej linii. Podaj odległość w metrach.
-   Punkt A domyślnie pokrywa się z początkiem kondygnacji, a kierunek A–B
-   z jej osią X. Jeśli punkt A leży gdzie indziej, skoryguj współrzędne i obrót.
-   Współrzędne podkładu są w układzie świata IFC, w metrach.
-4. Sprawdź podgląd w 3D i kliknij **Place reference**. W **Plan** lub **Split**
-   zobaczysz podkład pod siatką. Sprawdź jeszcze jeden wymiar. Dla każdej
-   kolejnej kondygnacji powtórz wybór strony i kalibrację. Rzut uwzględnia
-   widoczne podkłady na tej samej rzędnej, także z innych modeli. Po zmianie
-   rzędnej lub przesunięciu modelu trzeba ponownie dopasować podkład.
+3. W **PDF on level** ustaw **Drawing level** i wybierz PDF, JPG lub PNG.
+   Dla wielostronicowego PDF ustaw numer strony. **Pick two points on plan**
+   pozwala wskazać dwa punkty bezpośrednio na rzucie. Wpisz odległość
+   w metrach, kliknij **Apply calibration** i **Place reference**.
+   Pierwsza kalibracja umieszcza A w początku kondygnacji, z kierunkiem A–B
+   wzdłuż lokalnej osi X. Możesz też wskazać punkty na miniaturze.
+4. W panelu **Level drawings** kliknij **+** przy kolejnej kondygnacji albo
+   użyj **Add drawing** i zmień **Drawing level**. Lista pokazuje pliki na
+   każdym poziomie. Nazwa poziomu przełącza rzut, a nazwa pliku otwiera edycję.
 5. **Sustainability → Detect walls** uruchamia analizę na rzucie **Plan**.
    **Sketch walls** pozwala przejść od razu do rysowania. Przy kilku podkładach
    sprawdź nazwę i stronę. Na rysunku widzisz obrysy i osie, a z boku narzędzia
@@ -86,6 +85,28 @@ lokalny projekt poza pokojem. Nowe szkice, PDF-y i ich kalibracje pozostają lok
 6. Dodaj brakujące ściany, płyty, dachy i otwory. **Make rooms** pozwala też
    utworzyć pomieszczenia z zamkniętych obrysów. W **Sustainability → Analytical
    model** zbudujesz podgląd również z samych osi ścian.
+
+## Edycja umieszczonego podkładu
+
+W trybie zaznaczania kliknij podkład w widoku **Plan** lub **Split**.
+Obiekty IFC i osie mają pierwszeństwo, więc przy gęstym rysunku kliknij
+puste miejsce na arkuszu lub wybierz jego nazwę z listy **PDF on level**.
+W panelu **Edit drawing** ustawiasz parametry tego samego pliku.
+
+| Czynność | Obsługa |
+| --- | --- |
+| Przeniesienie | Zmień **Drawing level**. Położenie X i Y zostaje zachowane. Przełącznik nad rzutem służy wyłącznie do nawigacji. |
+| Przesunięcie | Przeciągnij środkowy uchwyt albo wpisz współrzędne punktu A w metrach w układzie świata IFC. **Shift** ogranicza ruch do jednej osi. |
+| Obrót | Przeciągnij okrągły uchwyt, z **Shift** co 15°, albo wpisz kąt w **Rotation (°)**. Obrót odbywa się wokół A. |
+| Zmiana skali | **Scale (%)** odnosi się do zapisanego rozmiaru. Do ponownego pomiaru wybierz **Pick two points on plan**, wskaż A i B i wpisz rzeczywistą odległość w metrach. **Apply calibration** zachowuje położenie nowego punktu A i kierunek arkusza. |
+| Zapis | **Save changes** aktualizuje istniejący podkład. **Cancel** przywraca poprzednie ustawienia i poziom. |
+
+Przy przesuwaniu, obrocie i zmianie kondygnacji szkic ścian pozostaje
+na obrazie. Po zmianie skali trzeba ponownie sprawdzić ściany. Poprzedni
+szkic można odzyskać, cofając zmianę przed rozpoczęciem nowego szkicu.
+Zapis ZIP pomija niedopasowany szkic i zgłasza ostrzeżenie.
+Zmiany podkładu nie przesuwają wcześniej utworzonych elementów IFC.
+Po zmianie rzędnej kondygnacji sprawdź przypisanie w **No matching level**.
 
 ## Sprawdzanie ścian przed utworzeniem IFC
 

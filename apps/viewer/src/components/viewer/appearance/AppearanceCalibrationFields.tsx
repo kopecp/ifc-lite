@@ -14,9 +14,10 @@ export interface AppearanceCalibrationProps {
   value?: RasterCalibration;
   onChange(value: RasterCalibration): void;
   disabled: boolean;
+  description?: string;
   onInvalid(name: string, invalid: boolean): void;
 }
-export function AppearanceCalibrationFields({ frame, thumbnailUrl, value, onChange, disabled, onInvalid }: AppearanceCalibrationProps) {
+export function AppearanceCalibrationFields({ frame, thumbnailUrl, value, onChange, disabled, onInvalid, description }: AppearanceCalibrationProps) {
   const { t } = useTranslation();
   const [points, setPoints] = useState<Array<Point | undefined>>(() => value?.sourcePoints ?? []);
   const [active, setActive] = useState<0 | 1>(0);
@@ -39,7 +40,7 @@ export function AppearanceCalibrationFields({ frame, thumbnailUrl, value, onChan
   }
   return <fieldset disabled={disabled} className="space-y-2">
     <legend className="mb-2 text-xs font-medium">{t('appearance.calibration.legend')}</legend>
-    <p className="text-2xs text-muted-foreground">{t('appearance.calibration.description')}</p>
+    <p className="text-2xs text-muted-foreground">{description ?? t('appearance.calibration.description')}</p>
     <div className="flex gap-2">{([0, 1] as const).map(index => <button key={index} type="button"
       className="rounded border px-2 py-1 text-xs aria-pressed:border-primary aria-pressed:text-primary"
       aria-pressed={active === index} onClick={() => setActive(index)}>{t('appearance.calibration.pointLabel', { letter: index === 0 ? t('appearance.calibration.letterA') : t('appearance.calibration.letterB') })}</button>)}</div>

@@ -1,7 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useChanged } from '@/hooks/useChanged';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
@@ -14,8 +14,16 @@ import type { AppearancePdfControls, AppearancePdfPasswordPrompt } from './pdf-c
 import { useTranslation } from '@/i18n';
 import { formatLocaleNumber } from '@/i18n/intlFormat';
 
-export function AppearancePdfFields({ pdf, disabled, onInvalid }: {
-  pdf: AppearancePdfControls; disabled: boolean; onInvalid(name: string, invalid: boolean): void;
+function PageSettings({ label, children }: { label?: string; children: ReactNode }) {
+  if (!label) return <>{children}</>;
+  return <details>
+    <summary className="cursor-pointer text-2xs text-muted-foreground">{label}</summary>
+    {children}
+  </details>;
+}
+
+export function AppearancePdfFields({ pdf, disabled, onInvalid, advancedLabel }: {
+  pdf: AppearancePdfControls; advancedLabel?: string; disabled: boolean; onInvalid(name: string, invalid: boolean): void;
 }) {
   const { t, locale } = useTranslation();
   const [pageText, setPageText] = useState(String(pdf.pageNumber));
@@ -27,11 +35,11 @@ export function AppearancePdfFields({ pdf, disabled, onInvalid }: {
   const commitPage = () => { if (pageValid && Number(pageText) !== pdf.pageNumber) pdf.onPageChange(Number(pageText)); };
   const pageReady = pdf.pageSizePoints.every(value => Number.isFinite(value) && value > 0);
   return <section className="space-y-3 rounded-lg border p-3" aria-label={t('appearance.pdfFields.pageSettingsAriaLabel')} aria-busy={!!pdf.busy}>
-    <div className="flex items-center justify-between gap-2">
+    {!advancedLabel && <div className="flex items-center justify-between gap-2">
       <h3 className="text-xs font-medium">{t('appearance.pdfFields.heading')}</h3>
       {pdf.busy && <output className="flex items-center gap-1 text-2xs text-muted-foreground"><Spinner size="xs" />{t('appearance.pdfFields.updatingPage')}</output>}
-    </div>
-    <p className="truncate text-2xs text-muted-foreground" title={pdf.documentName}>{pdf.documentName}</p>
+    </div>}
+    {!advancedLabel && <p className="truncate text-2xs text-muted-foreground" title={pdf.documentName}>{pdf.documentName}</p>}
     <fieldset disabled={disabled} className="space-y-3">
       <div className="flex items-center gap-2">
         <IconButton
@@ -61,6 +69,9 @@ export function AppearancePdfFields({ pdf, disabled, onInvalid }: {
         ><ChevronRight aria-hidden="true" /></IconButton>
       </div>
       {!pageValid && <p role="alert" className="text-2xs text-destructive">{t('appearance.pdfFields.pageRangeError', { count: pdf.pageCount })}</p>}
+    </fieldset>
+    <PageSettings label={advancedLabel}>
+      <fieldset disabled={disabled} className={advancedLabel ? 'mt-2' : undefined}>
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1 text-2xs text-muted-foreground"><span>{t('appearance.pdfFields.rotationLabel')}</span>
           <select aria-label={t('appearance.pdfFields.rotationAriaLabel')} className={appearanceSelectClass} value={pdf.rotation} onChange={event => {
@@ -80,6 +91,7 @@ export function AppearancePdfFields({ pdf, disabled, onInvalid }: {
       {t('appearance.pdfFields.effectiveDpiNote', { dpi: Math.round(pdf.effectiveDpi) })}
     </p>}
     {pageReady && <AppearancePdfCrop pdf={pdf} disabled={disabled || !!pdf.busy} onInvalid={cropInvalid} />}
+    </PageSettings>
     {pdf.error && <p role="alert" className="text-2xs leading-relaxed text-destructive">{pdf.error}</p>}
   </section>;
 }

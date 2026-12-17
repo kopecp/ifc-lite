@@ -59,6 +59,10 @@ import { CutLayer, GhostLayer, GridLayer, HighlightLayer, SnapLayer, toScreen } 
 import { useWallReviewWorkspace, closeWallReview } from '@/lib/sustainability/wall-review-workspace';
 import { reviewProjection } from './plan-review-surface';
 import { lazyChunk } from '@/lib/lazy-chunk';
+import { openSheetEditor } from '@/lib/sustainability/sheet-workspace';
+import { usePlanReferencePreview } from './usePlanReferencePreview';
+import { PlanReferenceEditLayer } from './PlanReferenceEditLayer';
+import { pickPlanReference } from './plan-reference-edit';
 
 const WallReviewPanel = lazyChunk(() => import('../sustainability/WallReviewPanel'));
 
@@ -111,6 +115,8 @@ function usePlanFrame(): { plane: Workplane | null; axes: WallAxis[] } {
 export function PlanView({ layout, headerHost, hidden = false }: { layout: ModelLayout; headerHost?: HTMLElement | null; hidden?: boolean }) {
   const { t } = useTranslation();
   const review = useWallReviewWorkspace();
+  const { sheet, preview, setInstant } = usePlanReferencePreview();
+  const selectedReference = useViewerStore(s => s.selectedAppearanceReferenceId);
   const session = useViewerStore((s) => s.session);
   const models = useViewerStore((s) => s.models);
   const selectedIds = useViewerStore((s) => s.selectedEntityIds);
@@ -147,7 +153,7 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
   };
 
   const gridMargin = useMemo(() => designGrids.reduce((margin, axis) => Math.max(margin, gridLabelRadius(axis.AxisTag) + 36), 0), [designGrids]);
-  const references = usePlanReferences(plane);
+  const references = usePlanReferences(plane, preview);
   const frame = useCallback((w: number, h: number) => fitPlan(cut.polygons, cut.lines, [...axes, ...designGrids], w, h, gridMargin, references.corners), [cut.polygons, cut.lines, axes, designGrids, gridMargin, references.corners]);
   // A hidden plan's empty cut is not its content: frame only once it shows and its cut settles.
   const { size, fit, refit, panBy } = usePlanViewport(hostRef, svgRef, frame, `${session?.modelId}:${session?.storeyId}:${references.frameKey}`, !hidden && cut.settled);
@@ -272,7 +278,17 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
     releasePointer(e.currentTarget, e.pointerId);
     if (!p || p.moved || p.pan || !selecting()) return;
     const at = localAt(e);
-    if (at) selectFromPlan(p.handle ? selectedId : pickAt(at.local), e.shiftKey);
+    if (!at) return;
+    const entity = p.handle ? selectedId : pickAt(at.local);
+    const state = useViewerStore.getState();
+    if (entity === null && !e.shiftKey && !review.open) {
+      const id = pickPlanReference(references.projected, at.local);
+      if (id && state.appearanceReferences.has(id)) {
+        state.clearEntitySelection(); state.selectAppearanceReference(id); openSheetEditor(id); return;
+      }
+    }
+    state.selectAppearanceReference(null);
+    selectFromPlan(entity, e.shiftKey);
   };
 
   const onDoubleClick = () => {
@@ -328,6 +344,8 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
               {commandOnPlane && <GhostLayer fit={fit} footprints={footprints} />}
               {commandOnPlane && Plan && ctx && <Plan gesture={gesture} ctx={ctx} toScreen={project} />}
               {commandOnPlane && <SnapLayer fit={fit} snap={runtime.snap} />}
+              {!commandOnPlane && !review.open && plane && <PlanReferenceEditLayer references={references.projected}
+                selectedId={sheet.referenceId ?? preview?.id ?? selectedReference} plane={plane} fit={fit} size={size} setInstant={setInstant} />}
             </>
           )}
         </svg>
