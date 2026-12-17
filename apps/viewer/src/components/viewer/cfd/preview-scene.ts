@@ -7,34 +7,16 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { CfdEdge as Edge, CfdMesh, CfdResult } from '@/lib/cfd/types';
+import { boundaryFrame, fitFrame, inspectEdges } from './preview-boundaries';
+
+export { boundaryFrame, fitFrame, inspectEdges };
 
 interface RepairState { enabled: boolean; edges: Edge[]; patch: number[]; onEdge(edge: Edge): void }
 
-/** Boundary membership is topological. EdgesGeometry also includes creases and
- * welds nearby coordinates, which can hide the very crack being repaired. */
-export function boundaryEdges({ positions, indices }: CfdMesh): Uint32Array {
-  const stride = positions.length / 3;
-  const keys = new Float64Array(indices.length);
-  for (let i = 0; i < indices.length; i++) {
-    const a = indices[i], b = indices[i % 3 === 2 ? i - 2 : i + 1];
-    keys[i] = Math.min(a, b) * stride + Math.max(a, b);
-  }
-  keys.sort();
-  let count = 0;
-  for (let i = 0; i < keys.length; i++) {
-    if (keys[i] !== keys[i - 1] && keys[i] !== keys[i + 1]) keys[count++] = keys[i];
-  }
-  // Avoid one JS object per edge for highly fragmented shells.
-  const edges = new Uint32Array(2 * count);
-  for (let i = 0; i < count; i++) {
-    edges[2 * i] = Math.floor(keys[i] / stride);
-    edges[2 * i + 1] = keys[i] % stride;
-  }
-  return edges;
-}
-
 interface Bucket { box: THREE.Box3; faces: number[] }
-interface Candidate { edge: Edge; distance: number; point: THREE.Vector3 }
+interface Candidate { edge: Edge; distance: number; point: THREE.Vector3; normal: THREE.Vector3; count: number }
+const creaseDegrees = 12;
+const creaseCosine = Math.cos(THREE.MathUtils.degToRad(creaseDegrees));
 
 /** The result is already rebased, Z up. Bin by triangle centre once, but
  * cull against each bucket's full bounds so long edges stay pickable. */
@@ -62,7 +44,7 @@ export function createEdgePicker({ positions, indices }: CfdMesh) {
     bin.faces.push(i);
   }
   const p = new THREE.Vector3(), q = new THREE.Vector3(), ray = new THREE.Ray();
-  const u = new THREE.Vector3(), v = new THREE.Vector3();
+  const u = new THREE.Vector3(), v = new THREE.Vector3(), normal = new THREE.Vector3();
   return (camera: THREE.PerspectiveCamera, x: number, y: number, width: number, height: number, radius = 8): Edge | null => {
     if (width <= 0 || height <= 0 || x < 0 || y < 0 || x > width || y > height) return null;
     camera.updateMatrixWorld();
@@ -74,7 +56,7 @@ export function createEdgePicker({ positions, indices }: CfdMesh) {
       0, 0, 1, 0, 0, 0, 0, 1,
     ).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
     const frustum = new THREE.Frustum().setFromProjectionMatrix(crop);
-    const nearby: Bucket[] = [], candidates: Candidate[] = [];
+    const nearby: Bucket[] = [], candidates = new Map<number, Candidate>();
     const consider = (i: number, j: number, start: THREE.Vector3, end: THREE.Vector3) => {
       // Clip in camera space before projecting edges that cross the eye plane.
       if (Math.max(start.z, end.z) < -camera.far || Math.min(start.z, end.z) > -camera.near) return;
@@ -89,10 +71,23 @@ export function createEdgePicker({ positions, indices }: CfdMesh) {
       const t = THREE.MathUtils.clamp((px * dx + py * dy) / length2, 0, 1);
       const distance = (px - t * dx) ** 2 + (py - t * dy) ** 2;
       if (distance > radius * radius) return;
+      // Both incident triangles are in the same cropped frustum at the
+      // snapped point. Prefer visible creases and free edges over undrawn
+      // triangulation seams, while keeping isolated seams pickable.
+      const key = Math.min(i, j) * (positions.length / 3) + Math.max(i, j);
+      const other = candidates.get(key);
+      if (other) {
+        other.count++;
+        if (other.count === 2 && normal.dot(other.normal) > creaseCosine) other.distance += 4;
+        if (other.count > 2) other.distance = Math.sqrt(distance);
+        return;
+      }
       // Perspective-correct interpolation in eye space avoids losing depth
       // precision when unprojecting nearly coplanar surfaces at long range.
       const point = p.clone().lerp(q, t * p.z / ((1 - t) * q.z + t * p.z));
-      if (point.z >= -camera.far) candidates.push({ edge: i < j ? [i, j] : [j, i], distance, point });
+      if (point.z >= -camera.far) candidates.set(key, {
+        edge: i < j ? [i, j] : [j, i], distance: Math.sqrt(distance), point, normal: normal.clone(), count: 1,
+      });
     };
     for (const bin of bins.values()) {
       if (!frustum.intersectsBox(bin.box)) continue;
@@ -100,6 +95,7 @@ export function createEdgePicker({ positions, indices }: CfdMesh) {
       for (const i of bin.faces) {
         load(i);
         a.applyMatrix4(camera.matrixWorldInverse); b.applyMatrix4(camera.matrixWorldInverse); c.applyMatrix4(camera.matrixWorldInverse);
+        THREE.Triangle.getNormal(a, b, c, normal);
         consider(indices[i], indices[i + 1], a, b);
         consider(indices[i + 1], indices[i + 2], b, c);
         consider(indices[i + 2], indices[i], c, a);
@@ -107,9 +103,9 @@ export function createEdgePicker({ positions, indices }: CfdMesh) {
     }
     // Check visibility at the snapped point, not at the pointer. A closer
     // edge in screen space can be entirely behind an opaque panel.
-    candidates.sort((left, right) => left.distance - right.distance || right.point.z - left.point.z);
+    const ranked = [...candidates.values()].sort((left, right) => left.distance - right.distance || right.point.z - left.point.z);
     ray.origin.setFromMatrixPosition(camera.matrixWorld);
-    candidate: for (const { point, edge } of candidates) {
+    candidate: for (const { point, edge } of ranked) {
       ray.direction.copy(point).transformDirection(camera.matrixWorld);
       for (const bin of nearby) {
         if (!ray.intersectsBox(bin.box)) continue;
@@ -139,7 +135,7 @@ export function createShellScene(container: HTMLElement, result: CfdResult, sour
     return buffer;
   };
   const shellGeometry = geometry(result);
-  const edges = new THREE.EdgesGeometry(shellGeometry, 12);
+  const edges = new THREE.EdgesGeometry(shellGeometry, creaseDegrees);
   const line = new THREE.LineBasicMaterial({ color: '#31556a', transparent: true, opacity: .68, depthWrite: false });
   const ridges = new THREE.LineSegments(edges, line);
   scene.add(ridges);
@@ -159,14 +155,14 @@ export function createShellScene(container: HTMLElement, result: CfdResult, sour
   const box = shellGeometry.boundingBox ?? new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
   const centre = box.getCenter(new THREE.Vector3()), diagonal = Math.max(1, box.getSize(new THREE.Vector3()).length());
   const camera = new THREE.PerspectiveCamera(42, 1, diagonal / 1000, diagonal * 20);
+  const direction = new THREE.Vector3(1, -1.3, .9).normalize();
   camera.up.set(0, 0, 1);
-  camera.position.copy(centre).add(new THREE.Vector3(1, -1.3, .9).normalize().multiplyScalar(diagonal * 1.28));
+  camera.position.copy(centre).addScaledVector(direction, diagonal * 1.28);
   const canvas = renderer.domElement;
   const controls = new OrbitControls(camera, canvas);
   controls.zoomToCursor = true;
   controls.target.copy(centre);
   controls.update();
-  controls.saveState();
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   container.append(canvas);
   const render = () => renderer.render(scene, camera);
@@ -184,7 +180,8 @@ export function createShellScene(container: HTMLElement, result: CfdResult, sour
     markers.add(lines);
     return lines;
   };
-  const rim = strokes('#f08a00', 3, 2), selected = strokes('#d8107b', 6, 3), hover = strokes('#00e4ed', 4, 4);
+  const rim = strokes('#f08a00', 3, 2), defect = strokes('#c80016', 4, 3), focus = strokes('#ff6600', 6, 4);
+  const selected = strokes('#d8107b', 6, 5), hover = strokes('#00e4ed', 4, 6);
   const fill = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
     color: '#13cc69', transparent: true, opacity: .68, depthWrite: false, side: THREE.DoubleSide,
     forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
@@ -207,6 +204,8 @@ export function createShellScene(container: HTMLElement, result: CfdResult, sour
     if (lines.visible) lines.geometry.setPositions(vertices(ids));
   };
   let repair: RepairState | undefined, picker: ReturnType<typeof createEdgePicker> | undefined;
+  let analysis: ReturnType<typeof inspectEdges> | undefined;
+  const inspect = () => analysis ??= inspectEdges(result);
   let hovered: Edge | null = null, frame = 0, press: PointerEvent | undefined;
   const highlight = (edge: Edge | null) => {
     canvas.style.cursor = !markers.visible ? '' : edge ? 'pointer' : 'crosshair';
@@ -229,7 +228,9 @@ export function createShellScene(container: HTMLElement, result: CfdResult, sour
   const setRepair = (next: RepairState) => {
     if (!!repair?.enabled !== next.enabled) {
       picker = next.enabled ? createEdgePicker(result) : undefined;
-      setLines(rim, next.enabled && result.diagnostics.boundaryEdges > 0 ? boundaryEdges(result) : []);
+      setLines(rim, next.enabled && result.diagnostics.boundaryEdges > 0 ? inspect().boundary : []);
+      setLines(defect, next.enabled && result.diagnostics.nonManifoldEdges > 0 ? inspect().nonManifold : []);
+      if (!next.enabled) setLines(focus, []);
     }
     repair = next;
     setLines(selected, next.enabled ? next.edges.flat() : []);
@@ -273,28 +274,60 @@ export function createShellScene(container: HTMLElement, result: CfdResult, sour
     canvas.addEventListener(name, () => { press = undefined; clearHover(); }, { signal });
   }
   const update = () => { clearHover(); render(); };
+  let atHome = true;
+  const leaveHome = () => { atHome = false; };
+  const frameView = (position: THREE.Vector3, target: THREE.Vector3) => {
+    const distance = position.distanceTo(target);
+    camera.position.copy(position);
+    controls.target.copy(target);
+    camera.near = Math.min(diagonal / 1000, distance / 250);
+    camera.far = Math.max(diagonal * 20, distance + diagonal);
+    camera.updateProjectionMatrix();
+    controls.update();
+    update();
+  };
+  const reset = () => {
+    atHome = true;
+    setLines(focus, []);
+    frameView(fitFrame(camera, result.positions, centre, direction, diagonal * 1.28), centre);
+  };
   const resize = () => {
     const width = Math.max(1, container.clientWidth), height = Math.max(1, container.clientHeight);
     renderer.setSize(width, height);
     camera.aspect = width / height;
+    if (atHome) { reset(); return; }
     camera.updateProjectionMatrix();
     update();
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
+  controls.addEventListener('start', leaveHome);
   controls.addEventListener('change', update);
   markers.visible = false;
   resize();
   return {
-    reset() { controls.reset(); render(); },
+    reset,
     setRepair,
+    boundaryCount() { return result.diagnostics.boundaryEdges ? inspect().count : 0; },
+    focusBoundary(index: number) {
+      if (!result.diagnostics.boundaryEdges) return;
+      const ids = inspect().group(index);
+      if (!ids) return;
+      leaveHome();
+      setLines(focus, ids);
+      const { position, target } = boundaryFrame(camera, result.positions, ids, centre);
+      frameView(position, target);
+      return inspect().rim(index);
+    },
     replaceResult(next: CfdResult) {
       if (next === result) return;
       result = next;
+      analysis = undefined;
+      setLines(focus, []);
       shell.geometry.dispose();
       ridges.geometry.dispose();
       shell.geometry = geometry(result);
-      ridges.geometry = new THREE.EdgesGeometry(shell.geometry, 12);
+      ridges.geometry = new THREE.EdgesGeometry(shell.geometry, creaseDegrees);
       const previous = repair;
       repair = undefined;
       if (previous?.enabled) setRepair({ ...previous, edges: [], patch: [] });
@@ -314,8 +347,9 @@ export function createShellScene(container: HTMLElement, result: CfdResult, sour
     },
     dispose() {
       listeners.abort(); cancelAnimationFrame(frame);
+      controls.removeEventListener('start', leaveHome);
       controls.removeEventListener('change', update);
-      for (const object of [rim, selected, hover, fill]) {
+      for (const object of [rim, defect, focus, selected, hover, fill]) {
         object.geometry.dispose();
         object.material.dispose();
       }

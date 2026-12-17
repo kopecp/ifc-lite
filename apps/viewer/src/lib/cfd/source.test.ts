@@ -22,7 +22,7 @@ function model(id: string, expressId: number, idOffset: number, origin: [number,
     coordinateInfo: { originShift: { x: 0, y: 0, z: 0 }, originalBounds: bounds, shiftedBounds: bounds, hasLargeCoordinates: false } };
   return { ...fixtureModel(id, { idOffset, entities: [{ expressId: 1, type: 'IfcWall' }] }), geometryResult: geometry };
 }
-const options = { modelIds: ['a', 'b'], visibleOnly: true, gapTolerance: .5, sealOpenings: true, allowWrap: true };
+const options = { modelIds: ['a', 'b'], visibleOnly: true, gapTolerance: .5, sealOpenings: true };
 beforeEach(() => useViewerStore.getState().resetViewerState());
 
 it('collects a federation in metres with placement applied once and preserves its origin', async () => {

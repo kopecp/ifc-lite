@@ -52,7 +52,7 @@ class Surface:
             self.normals[face] = vector / size
         return self.normals[face]
 
-    def loop(self, start, planar, *, wrapped=False):
+    def loop(self, start, planar):
         """Follow one free rim, or the boundary of the incident planar panel."""
         origin = self.vertices[self.edges[start, 0]]
         normal = self.normal(start // 3)
@@ -61,15 +61,11 @@ class Surface:
             self.budget.check()
             seen.add(edge)
             other = self.twin(edge)
-            if other is None and wrapped:
-                return None
             cross = other is not None
             if cross and planar:
                 dot = self.normal(other // 3) @ normal
-                # On a wrapped mesh fit the plane to the completed contour.
-                # Adjacent facets may be tilted relative to that plane.
-                cross = dot > .9 if wrapped else (dot > .9999 and
-                    abs((self.vertices[self.edges[next_edge(other), 1]] - origin) @ normal) <= PLANE_ERROR)
+                point = self.vertices[self.edges[next_edge(other), 1]]
+                cross = dot > .9999 and abs((point - origin) @ normal) <= PLANE_ERROR
             if cross:
                 # Turn around the current vertex through this incident triangle.
                 edge = next_edge(other)
@@ -81,7 +77,7 @@ class Surface:
         ids = self.edges[ring, 0]
         if len(np.unique(ids)) != len(ids):
             return None
-        if planar and not wrapped:
+        if planar:
             offsets = self.vertices[ids] - origin
             area = np.cross(offsets, np.roll(offsets, -1, axis=0)).sum(axis=0)
             # A panel's inner contour winds opposite to its outward normal.
@@ -105,7 +101,11 @@ class Surface:
         while pending:
             self.budget.check()
             edge = pending.pop()
-            if edge is None or len(removed) > 32768:
+            if edge is None:
+                # The reveal ends on a free edge. A complete front contour
+                # can still support a draft cap, without deleting any faces.
+                return [], []
+            if len(removed) > 32768:
                 return None
             face = edge // 3
             if edge in borders:
@@ -142,9 +142,9 @@ class Surface:
         return second, strip
 
 
-def cap(vertices, ids, tolerance=PLANE_ERROR):
+def cap(vertices, ids):
     """Triangulate with the opposite winding to the existing directed rim."""
-    xy = frame(vertices[ids], tolerance)
+    xy = frame(vertices[ids])
     if xy is None:
         raise ValueError("Selected edges are not planar. Choose a smaller patch.")
     shape = Polygon(xy)
@@ -164,6 +164,12 @@ def cap(vertices, ids, tolerance=PLANE_ERROR):
     return faces
 
 
+def check_span(vertices, pairs):
+    lengths = np.linalg.norm(vertices[pairs[:, 0]] - vertices[pairs[:, 1]], axis=1)
+    if np.linalg.norm(np.ptp(vertices[pairs.ravel()], axis=0)) > 8 * lengths.sum():
+        raise ValueError("The selected edges are too far apart. Select more of the rim.")
+
+
 def bridge(surface, selected):
     """Join one or two oriented boundary chains. Winding fixes both connectors."""
     pairs = surface.edges[selected]
@@ -181,13 +187,66 @@ def bridge(surface, selected):
     if links:
         raise ValueError("The selection includes an unrelated closed loop.")
     if len(starts) == 2:
-        lengths = np.linalg.norm(surface.vertices[pairs[:, 0]] - surface.vertices[pairs[:, 1]], axis=1)
-        if np.linalg.norm(np.ptp(surface.vertices[ids], axis=0)) > 8 * lengths.sum():
-            raise ValueError("The selected edges are too far apart. Select more of the rim.")
+        check_span(surface.vertices, pairs)
     return cap(surface.vertices, ids)
 
 
-def choose(surface, edges, selected_only, diagnostics):
+def sheet(surface, edges):
+    """A solid edge has two directions. Infer connectors only for a unique simple ring."""
+    links = {}
+    for a, b in sorted(edges):
+        links.setdefault(a, []).append(b)
+        links.setdefault(b, []).append(a)
+    ends = sorted(a for a, neighbours in links.items() if len(neighbours) == 1)
+    if len(ends) > 4 or any(len(neighbours) > 2 for neighbours in links.values()):
+        raise ValueError("Select one or two unbranched chains along the missing surface.")
+    chains = []
+    for start in ends or [min(links)]:
+        if not links[start]:
+            continue
+        chain = [start]
+        while links[chain[-1]]:
+            a = chain[-1]
+            b = links[a].pop()
+            links[b].remove(a)
+            if b == start:
+                break
+            chain.append(b)
+        chains.append(chain)
+    if any(links.values()):
+        raise ValueError("The selection includes an unrelated closed loop.")
+    ids = chains[0]
+    if len(chains) == 2:
+        check_span(surface.vertices, np.asarray(sorted(edges)))
+        xy = frame(surface.vertices[ids + chains[1]])
+        if xy is None:
+            raise ValueError("Selected edges are not planar. Choose a smaller patch.")
+        reverse = np.vstack([xy[:len(ids)], xy[len(ids):][::-1]])
+        forward_ok, reverse_ok = Polygon(xy).is_valid, Polygon(reverse).is_valid
+        if forward_ok == reverse_ok:
+            raise ValueError("No unique simple patch. Select more of the rim.")
+        ids = ids + (chains[1] if forward_ok else chains[1][::-1])
+    patch = cap(surface.vertices, ids)
+    # Follow the winding of any free edges first. Otherwise prefer the
+    # orientation of the adjacent faces lying in the plane of the patch.
+    a, b, c = surface.vertices[patch[0]]
+    normal = np.cross(b - a, c - a)
+    normal /= np.linalg.norm(normal)
+    score = 0
+    for a, b in zip(ids, ids[1:] + ids[:1]):
+        incident = surface.incident(a, b)
+        if len(incident) == 1:
+            return patch if surface.edges[incident[0], 0] == a else patch[:, ::-1]
+        if len(incident) > 2:
+            raise ValueError("A proposed connector is non-manifold.")
+        for edge in incident:
+            alignment = normal @ surface.normal(edge // 3)
+            if abs(alignment) > .9999:
+                score += alignment
+    return patch if score >= 0 else patch[:, ::-1]
+
+
+def choose(surface, edges, selected_only):
     selected = []
     free = []
     for a, b in sorted(edges):
@@ -198,7 +257,7 @@ def choose(surface, edges, selected_only, diagnostics):
         free.append(len(incident) == 1)
     start = selected[0]
     if selected_only and not all(free):
-        raise ValueError("A partial patch needs open edges. Use the complete rim for a solid wall.")
+        return "sheet", sheet(surface, edges), []
     if all(free):
         loop = surface.loop(start, planar=False)
         if loop and (not selected_only or len(loop) == len(selected)) and set(selected).issubset(loop):
@@ -216,32 +275,33 @@ def choose(surface, edges, selected_only, diagnostics):
             back, removed = strip
             rims = {tuple(sorted(surface.edges[edge])) for edge in front + back}
             if edges.issubset(rims):
-                patch = np.vstack([cap(surface.vertices, surface.edges[ring, 0]) for ring in (front, back)])
-                candidates.append((patch, removed))
+                patch = cap(surface.vertices, surface.edges[front, 0])
+                if back:
+                    patch = np.vstack([patch, cap(surface.vertices, surface.edges[back, 0])])
+                candidates.append(("through" if back else "sheet", patch, removed))
         if len(candidates) == 1:
-            return "through", *candidates[0]
-        if diagnostics.get("extraction") == "alpha-wrap" and not candidates:
-            from cfd_wrapped import wrapped_patch
-            match = wrapped_patch(surface, edges, cap, diagnostics.get("wrapOffset", 0))
-            if match is not None:
-                return "through", *match
+            return candidates[0]
     raise ValueError("No unique opening matches those edges. Select edges along the same rim.")
 
 
-def verify(surface, patch, removed, edges):
+def verify(surface, patch, removed, edges, kind):
     vertices, faces = surface.vertices, surface.faces
     bounds = vertices[patch.ravel()]
     picked = vertices[np.asarray(sorted(edges)).ravel()]
     if np.linalg.norm(np.ptp(bounds, axis=0)) > 16 * np.linalg.norm(np.ptp(picked, axis=0)):
         raise ValueError("The opening extends far beyond the selection. Pick edges farther apart on its rim.")
-    if not removed:
+    if kind != "sheet" and not removed:
         distinct = np.diff(surface.keys) != 0
         free = surface.order[np.r_[True, distinct] & np.r_[distinct, True]]
         degrees = np.bincount(surface.edges[free].ravel(), minlength=len(vertices))
         if np.any(degrees[patch] != 2):
             raise ValueError("The selected rim branches at a vertex. Choose a simple boundary.")
     # CGAL can overlook a duplicate triangle sharing all three vertices.
-    # Also disallow existing diagonals and third incident faces.
+    # A draft sheet may add a third incident face on its perimeter, never
+    # along an existing diagonal traversed both ways inside the patch.
+    directed = set()
+    if kind == "sheet":
+        directed = {tuple(edge) for edge in patch[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)}
     deleted = set(removed)
     for face in patch:
         for a, b, c in zip(face, np.roll(face, -1), np.roll(face, -2)):
@@ -251,7 +311,8 @@ def verify(surface, patch, removed, edges):
             for other in used:
                 if other // 3 in deleted:
                     continue
-                if surface.edges[other, 0] == a or c in faces[other // 3]:
+                third = len(used) == 2 and (a, b) in directed and (b, a) not in directed
+                if (surface.edges[other, 0] == a and not third) or c in faces[other // 3]:
                     raise ValueError("A proposed connector or face is already occupied.")
     # Bound exact intersection testing to faces whose boxes touch this
     # patch. Unrelated defects elsewhere must not prohibit a local repair.
@@ -289,17 +350,17 @@ def plan(payload):
         edges.add(tuple(sorted(pair)))
     if len(edges) != len(raw):
         raise ValueError("Select distinct edges.")
-    surface = Surface(vertices.astype(np.float32).astype(np.float64), faces.astype(np.int64, copy=False))
+    surface = Surface(vertices, faces.astype(np.int64, copy=False))
     selected_only = payload.get("selectedOnly", False)
     if type(selected_only) is not bool:
         raise ValueError("selectedOnly must be boolean.")
     previous = payload.get("diagnostics", {})
     if not isinstance(previous, dict):
         raise ValueError("Invalid preview diagnostics.")
-    kind, patch, removed = choose(surface, edges, selected_only, previous)
+    kind, patch, removed = choose(surface, edges, selected_only)
     if len(faces) - len(removed) + len(patch) > 1_000_000:
         raise ValueError("The proposed patch would exceed the one-million-triangle preview budget.")
-    verify(surface, patch, removed, edges)
+    verify(surface, patch, removed, edges, kind)
     return surface, origin, kind, patch, removed
 
 

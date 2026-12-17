@@ -21,7 +21,7 @@ export async function proposePatch(mesh: CfdResult, edges: CfdEdge[], selectedOn
   const plan = await send<CfdProposal>({ ...mesh, operation: 'propose', edges, selectedOnly }, signal);
   const validIds = (ids: number[], limit: number) => Array.isArray(ids)
     && ids.every(id => Number.isInteger(id) && id >= 0 && id < limit);
-  if (!plan || !['boundary', 'through', 'bridge'].includes(plan.kind)
+  if (!plan || !['boundary', 'through', 'bridge', 'sheet'].includes(plan.kind)
     || !validIds(plan.indices, mesh.positions.length / 3) || !plan.indices.length || plan.indices.length % 3
     || !validIds(plan.removedTriangles, mesh.indices.length / 3)) throw new Error(t('cfd.invalidResult'));
   return plan;
@@ -48,9 +48,9 @@ function validate(result: CfdResult, source: CfdSource, manualRepairs: number) {
     || !Number.isFinite(result.diagnostics.gapTolerance) || result.diagnostics.gapTolerance !== source.gapTolerance
     || result.diagnostics.gapTolerance < 0 || result.diagnostics.gapTolerance > 2
     || typeof result.diagnostics.sealOpenings !== 'boolean' || result.diagnostics.sealOpenings !== source.sealOpenings
-    || typeof result.diagnostics.allowWrap !== 'boolean' || result.diagnostics.allowWrap !== source.allowWrap
-    || (result.diagnostics.extraction !== 'source-faces' && result.diagnostics.extraction !== 'alpha-wrap')
-    || (result.diagnostics.extraction === 'alpha-wrap' && (!source.allowWrap || source.gapTolerance === 0))
+    || !['source-faces', 'exposed-components', 'exposed-panels', 'split-faces'].includes(result.diagnostics.extraction)
+    || (result.diagnostics.occludedTriangles !== undefined && !count(result.diagnostics.occludedTriangles))
+    || (result.diagnostics.cleanedAtRepair !== undefined && !count(result.diagnostics.cleanedAtRepair))
     || (!source.sealOpenings && result.diagnostics.sealedOpenings !== 0)
     || result.diagnostics.inputTriangles !== source.indices.length / 3
     || result.diagnostics.outputTriangles !== result.indices.length / 3
@@ -66,6 +66,16 @@ function validate(result: CfdResult, source: CfdSource, manualRepairs: number) {
   for (const key of ['sealedOpenings', 'patchedHoles', 'selfIntersections', 'excludedTriangles', 'components',
     'boundaryEdges', 'nonManifoldEdges', 'nonManifoldVertices', 'degenerateTriangles', 'orientationErrors'] as const) {
     if (!count(result.diagnostics[key])) throw new Error(t('cfd.invalidResult'));
+  }
+  return result;
+}
+
+export async function cleanPreview(source: CfdSource, mesh: CfdResult, signal: AbortSignal) {
+  const edited = await send<CfdResult>({ ...mesh, operation: 'clean' }, signal);
+  const count = mesh.diagnostics.manualRepairs ?? 0;
+  const result = validate(edited, source, count);
+  if (result.diagnostics.cleanedAtRepair !== count || result.diagnostics.extraction === 'exposed-components') {
+    throw new Error(t('cfd.invalidResult'));
   }
   return result;
 }

@@ -19,12 +19,12 @@ afterEach(cleanup);
 const source: CfdSource = {
   version: 1, origin: [6, 8, 0], positions: [0, 0, 0, 1, 0, 0, 0, 1, 1], indices: [0, 1, 2],
   parts: [{ firstTriangle: 0, triangleCount: 1, ifcType: 'IfcWall', elementId: 1 }],
-  sources: [], gapTolerance: 0, sealOpenings: false, allowWrap: false,
+  sources: [], gapTolerance: 0, sealOpenings: false,
 };
 const open: CfdResult = {
   version: 1, origin: source.origin, positions: source.positions, indices: source.indices,
   diagnostics: {
-    algorithm: 'exterior-3d', extraction: 'source-faces', units: 'm', axes: 'IFC Z-up', gapTolerance: 0, sealOpenings: false, allowWrap: false,
+    algorithm: 'exterior-3d', extraction: 'source-faces', units: 'm', axes: 'IFC Z-up', gapTolerance: 0, sealOpenings: false,
     sealedOpenings: 0, patchedHoles: 0, inputTriangles: 1, outputTriangles: 1, outputVertices: 3,
     boundaryEdges: 3, nonManifoldEdges: 0, orientationErrors: 3, nonManifoldVertices: 3,
     degenerateTriangles: 0, selfIntersections: 0, watertight: false, components: 1, volume: 0,

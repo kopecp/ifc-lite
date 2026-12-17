@@ -5,9 +5,27 @@ import type { CfdDiagnostics, CfdResult } from './types';
 
 /** Keep failure diagnostics available even if a service marks a defective shell as closed. */
 export function canExportCfdStl(report: CfdDiagnostics): boolean {
-  return report.watertight && report.volume > 0 && report.area > 0 && report.components > 0
+  return report.watertight && !report.stlPrecisionError && report.volume > 0 && report.area > 0 && report.components > 0
     && report.selfIntersections === 0 && report.boundaryEdges === 0 && report.orientationErrors === 0
     && report.nonManifoldEdges === 0 && report.nonManifoldVertices === 0 && report.degenerateTriangles === 0;
+}
+
+/** An indexed work mesh remains useful for review even with open edges.
+ * Write in chunks to avoid holding one huge JS string alongside the Blob. */
+export function cfdObj({ origin, positions, indices }: CfdResult): Blob {
+  const chunks: BlobPart[] = [`# CFD preview | local metres | Z-up\n# origin ${origin.join(' ')}\n`];
+  for (const [prefix, values] of [['v', positions], ['f', indices]] as const) {
+    const offset = prefix === 'v' ? 0 : 1;
+    for (let start = 0; start < values.length; start += 30_000) {
+      let chunk = '';
+      const end = Math.min(start + 30_000, values.length);
+      for (let i = start; i < end; i += 3) {
+        chunk += `${prefix} ${values[i] + offset} ${values[i + 1] + offset} ${values[i + 2] + offset}\n`;
+      }
+      chunks.push(new TextEncoder().encode(chunk));
+    }
+  }
+  return new Blob(chunks, { type: 'model/obj' });
 }
 
 /** Binary STL stores local metre coordinates. The companion report records its

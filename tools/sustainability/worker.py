@@ -37,12 +37,14 @@ def run(route, options, payload):
         from energy import build
         return build(json.loads(payload))
     if route == "/v1/cfd":
-        from cfd import build, decode
+        from cfd import build, clean, decode
         data = decode(payload)
         if not isinstance(data, dict):
             raise ValueError("Invalid CFD record.")
         if "operation" not in data:
             return build(data)
+        if data["operation"] == "clean":
+            return clean(data)
         from cfd_manual import propose, repair
         if data["operation"] == "propose":
             return propose(data)

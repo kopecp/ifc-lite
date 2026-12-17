@@ -122,63 +122,129 @@ osobno liczbę trójkątów ukrytych przez filtry widoku i odrzuconych przez fil
 detali. Raport podaje pominięcia filtra detali według klasy IFC. Nachylenie
 ściany ani pole rzutu na płaszczyznę XY nie decydują o jej odrzuceniu.
 
-[Naprawa otworów](../../tools/sustainability/cfd_patches.py) zaczyna się od
-zidentyfikowania otwartych krawędzi. Otwór na wylot w grubej przegrodzie
-może mieć wyłącznie krawędzie połączone. Dlatego po wydzieleniu powłoki
-generator szuka też wewnętrznych obrysów na prawie płaskich powierzchniach,
-nawet złożonych z osobnych elementów. Trianguluje łaty na istniejących
-wierzchołkach 3D i ponownie usuwa niedostępne wnętrza. Przy dużych siatkach
-z licznymi przecięciami szuka obrysów na połączonych powierzchniach przed
-rekonstrukcją przybliżoną. Oba warianty działają bez klasyfikacji IFC.
-Limit rozpiętości (domyślnie 1 m) dotyczy
-dłuższego boku prostokąta o najmniejszym polu obejmującego obrys w jego
-lokalnej płaszczyźnie.
+### Powierzchnie wejściowe i otwory
 
-Dodatkowo adapter może wskazać element, w którym osadzono okno lub drzwi,
-przez jednoznaczne powiązania `IfcRelFillsElement` i `IfcRelVoidsElement`
-w obrębie tego samego modelu. Po potwierdzeniu zgodności głębokości
-i obrysu generator zastępuje wypełnienie łatami na licach elementu,
-niezależnie od limitu rozpiętości. Oba lica mogą mieć różne nachylenia.
-Ta opcja jest domyślnie włączona. Niedopasowane wypełnienia pozostają w siatce.
+Generator zachowuje płaszczyzny trójkątów z IFC. Do edycji i przesyłania
+współrzędnych używa `Float64` w lokalnym układzie metrycznym IFC z osią Z
+do góry. Konwersja do buforów graficznych w podglądzie nie zmienia siatki
+przekazywanej do kolejnych operacji.
 
-[Wyznaczanie powłoki](../../tools/sustainability/cfd_exterior.py) metodą
-`outer_hull` z libigl i CGAL dzieli trójkąty w miejscach przecięć i zachowuje
-powierzchnie graniczące z nieograniczoną przestrzenią zewnętrzną. Dzięki temu
-można zachować skośne ściany, spody nawisów i przejazdy. Przy skomplikowanych
-przecięciach generator może użyć przybliżonej rekonstrukcji CGAL Alpha Wrap 3
-i ponownie dopasować płaskie fragmenty do powierzchni źródłowych. W tym trybie
-rozpiętość jest wartością docelową. Narożniki mogą się zaokrąglić, a wąskie
-prześwity zamknąć. Rekonstrukcję można wyłączyć osobno. Rozpiętość równa zero
-wyłącza ją wraz z łataniem według rozmiaru.
+Przy włączonym **Seal IFC windows and doors** adapter wskazuje element,
+w którym osadzono okno lub drzwi, przez jednoznaczne powiązania
+`IfcRelFillsElement` i `IfcRelVoidsElement` w obrębie jednego modelu.
+Po potwierdzeniu zgodności głębokości i pokrycia obrysów generator zastępuje
+wypełnienie łatami na licach elementu. Oba lica mogą mieć różne nachylenia.
+Ten krok działa niezależnie od limitu rozpiętości. Niedopasowane wypełnienia
+pozostają wśród powierzchni wejściowych.
 
-[Ręczna naprawa](../../tools/sustainability/cfd_manual.py) działa wyłącznie
-na siatce bieżącego podglądu. Po wybraniu **Repair holes** i wskazaniu od 2
-do 256 krawędzi viewer wysyła siatkę i pary indeksów wierzchołków do `/v1/cfd`
-z operacją `propose`. Otrzymuje trójkąty łaty i numery trójkątów do usunięcia.
-Program śledzi wolny brzeg lub parę wewnętrznych obrysów po obu stronach
-przegrody. W drugim przypadku zamyka oba lica i usuwa łączące je powierzchnie
-ościeża. Jeżeli brakuje pełnego płaskiego obrysu, może połączyć jeden lub
-dwa ciągi wolnych krawędzi. Tryb **Connect only the selected open edges**
-ogranicza łatę do tych ciągów nawet przy pełnym obrysie. Na powłoce z 3D
-wrappingu [dodatkowy test](../../tools/sustainability/cfd_wrapped.py)
-rozpoznaje ościeże po kierunkach trójkątów, głębokości i pokryciu obu obrysów.
+[Naprawa geometryczna](../../tools/sustainability/cfd_patches.py) działa
+również bez klas IFC i informacji o otworach. Po połączeniu wierzchołków
+o identycznych współrzędnych program szuka prostych pętli wolnych krawędzi.
+W grubej przegrodzie otwór przelotowy może mieć wyłącznie krawędzie połączone.
+Dlatego generator wykrywa też wewnętrzne obrysy na prawie płaskich
+powierzchniach, nawet złożonych z osobnych elementów. W obu przypadkach
+mierzy dłuższy bok prostokąta o najmniejszym polu obejmującego obrys w jego
+płaszczyźnie. Domyślny limit to 1 m. Zero wyłącza oba testy rozmiaru.
+Rzut na płaszczyznę lokalną służy do analizy obrysu i triangulacji.
 Łata korzysta z istniejących wierzchołków 3D.
-Limit automatycznego łatania według rozpiętości tu nie obowiązuje.
 
-**Clear selection** odrzuca propozycję. **Apply patch** zleca operację
-`repair`, która ponownie wyznacza łatę i sprawdza całą zmienioną siatkę.
-**Undo patch** przywraca siatkę wraz z wynikami kontroli. Historia obejmuje
-do ośmiu kroków w ramach limitu pamięci i znika po zamknięciu podglądu.
-Ręczna naprawa obsługuje podglądy do miliona trójkątów. Nie zmienia IFC.
+### Wydzielanie powierzchni zewnętrznych
 
-[Walidacja](../../tools/sustainability/cfd.py) po zaokrągleniu do precyzji STL
-sprawdza krawędzie, otoczenie wierzchołków, orientację, dodatnią objętość,
-trójkąty zdegenerowane i samoprzecięcia. Bursztynowe ostrzeżenie o rozłącznych
-powłokach wymaga porównania z oryginałem. Osobne budynki mogą być poprawnym
-wynikiem, ale podobny efekt daje brak fragmentu elewacji. Samo ostrzeżenie
-nie blokuje STL. Przed zapisem trzeba zatwierdzić łatę lub wyczyścić zaznaczenie.
-Jeśli walidacja wykryje błąd, nadal można pobrać raport JSON z początkiem
-układu, metodą, liczbą napraw i wynikami kontroli.
+[Generator](../../tools/sustainability/cfd.py) wybiera wariant po przygotowaniu
+siatki i załataniu wolnych brzegów. Pole `diagnostics.extraction` identyfikuje
+aktualny etap [wyznaczania powłoki](../../tools/sustainability/cfd_exterior.py).
+
+- Do 25 000 trójkątów włącznie, gdy siatka nie ma wolnych brzegów,
+  `source-faces` korzysta z `outer_hull` z modułu
+  `igl.copyleft.cgal` w libigl. Dzieli trójkąty na przecięciach i zachowuje
+  powierzchnie przylegające do nieograniczonej przestrzeni zewnętrznej.
+  Przy wykrytym przecięciu stosuje tymczasową siatkę 10 µm, aby usunąć
+  numeryczne szczeliny na stykach. Punktom wyniku w odległości do 9 µm
+  od wierzchołka źródłowego przywraca współrzędne najbliższego wierzchołka.
+  Nowe punkty cięcia mogą zachować odchyłkę wynikającą z zaokrąglenia.
+  Następnie szuka otworów w płaskich fragmentach powłoki. Po dodaniu łat
+  ponownie wyznacza powierzchnie zewnętrzne.
+- Powyżej 25 000 trójkątów lub przy wolnych brzegach program sprawdza otwory na przygotowanej siatce
+  i tworzy edytowalny podgląd `exposed-components`. Funkcja
+  `igl.embree.line_mesh_intersection` sprawdza pierwsze trafienia promieni
+  kierowanych z zewnątrz ku środkom trójkątów z obu stron wzdłuż normalnych.
+  Dodatkowe próby biegną równolegle z sześciu stron i ośmiu naroży obwiedni,
+  niezależnie od kamery. Trafienie zachowuje całą grupę trójkątów połączoną
+  przez krawędzie z dokładnie dwoma przyległymi trójkątami. Współrzędne
+  wynikowe pochodzą z siatki. Siatki próbkowania służą wyłącznie do wyboru
+  powierzchni.
+
+W mniejszych siatkach z wolnymi brzegami i przecięciami program sprawdza,
+czy wolne brzegi pozostałyby po podziale krawędzi w punktach styku.
+Pozwala to rozpoznać styk łaty ze środkiem dłuższej krawędzi i zachować
+widoczne płaty, które nie ograniczają zamkniętej objętości.
+
+[Gesler i współautorzy (2026)](https://isprs-annals.copernicus.org/articles/XII-4-W1-2026/153/2026/)
+opisują wykorzystanie pierwszych trafień do identyfikacji widocznych
+powierzchni IFC przy porównaniu ze skanami. W naszym zastosowaniu skończona
+liczba prób może pominąć głęboką wnękę. Widoczny fragment może zachować
+całą część sięgającą do wnętrza. Widoczność nie dowodzi szczelności.
+`visibilityHits` liczy trafione trójkąty, a `occludedTriangles` liczy
+trójkąty odrzucone przy wyborze grup.
+
+### Diagnostyka i edycja podglądu
+
+W **Repair holes** [analizator](../../apps/viewer/src/components/viewer/cfd/preview-boundaries.ts)
+liczy wystąpienia par indeksów w bieżącej siatce. Jeden trójkąt przy krawędzi
+oznacza wolny brzeg, co najmniej trzy oznaczają styk niezgodny z wymaganiami
+powłoki. **Find open edges** przybliża grupy wolnych krawędzi połączonych
+wspólnymi wierzchołkami. Najpierw pokazuje płaskie pętle do 256 krawędzi
+bez wykrytego wypełnienia po stronie wewnętrznej, od największego pola.
+**Select rim** zaznacza taką pętlę i wysyła ją do sprawdzenia. Pozostałe
+grupy, w tym rozgałęzienia, są uporządkowane według sumy długości krawędzi.
+
+[Ręczna naprawa](../../tools/sustainability/cfd_manual.py) przyjmuje od 2
+do 256 krawędzi na siatce do miliona trójkątów. Viewer wysyła siatkę i pary
+indeksów wierzchołków do `/v1/cfd` z operacją `propose`. Otrzymuje trójkąty
+łaty i numery trójkątów do usunięcia. Program może zamknąć wolny brzeg,
+połączyć ciągi krawędzi albo zamknąć oba lica otworu przelotowego i usunąć
+ościeże. **Connect only selected edges** ogranicza naprawę do wskazanych
+krawędzi. Wybór krawędzi zajętych przez dwa trójkąty może utworzyć łatę
+roboczą (`sheet`) i styk trzech powierzchni wymagający dalszego oczyszczenia.
+Gdy ościeże kończy się wolnym brzegiem, tryb automatycznego doboru obrysu
+może zaproponować taką łatę na jednym licu, zachowując istniejące ościeże.
+**Apply patch** zleca operację `repair`, która ponownie wyznacza łatę
+i sprawdza całą zmienioną siatkę. Limit automatycznego łatania tu nie obowiązuje.
+
+Oba polecenia oczyszczania wysyłają bieżący podgląd wraz z przyjętymi łatami
+w operacji `clean`. **Remove hidden faces** dla `exposed-components`
+zawęża grupowanie do niemal współpłaszczyznowych trójkątów (`exposed-panels`).
+To może odsłonić wolne brzegi.
+
+**Split intersections** rozcina trójkąty wzdłuż przecięć. Przy `exposed-panels`,
+po edycji `split-faces` oraz przy wolnych brzegach funkcja
+`remesh_self_intersections` z opcją
+`stitch_all=True` zachowuje fragmenty każdej powierzchni (`split-faces`).
+Program sprawdza, czy wszystkie trójkąty wejściowe mają odpowiedniki po
+podziale, po czym usuwa duplikaty i trójkąty zdegenerowane. Dzięki temu
+otwarta elewacja może pozostać w podglądzie mimo braku zamkniętej bryły.
+Dla zamkniętej siatki po edycji `source-faces`
+program stosuje `outer_hull` do wydzielenia zewnętrznych
+powierzchni. Pole `cleanedAtRepair` zapisuje liczbę napraw w chwili
+oczyszczania. Kolejny podział `source-faces` lub `split-faces` wymaga
+przyjęcia nowej łaty. Operacja może przekroczyć sześć minut. Po błędzie
+pozostaje poprzedni podgląd.
+Po udanej zmianie historia umożliwia cofnięcie do ośmiu kroków w ramach limitu
+pamięci. Zamknięcie podglądu usuwa historię. Oryginalny IFC pozostaje bez zmian.
+
+### Kontrola przed eksportem
+
+[Walidacja](../../tools/sustainability/cfd.py) sprawdza krawędzie, otoczenie
+wierzchołków, orientację, dodatnią objętość, trójkąty zdegenerowane
+i samoprzecięcia. Po pozytywnym wyniku sprawdza również reprezentację
+`Float32` używaną przez STL, jeśli współrzędne uległy zmianie. Pole
+`stlPrecisionError` pozwala rozpoznać błąd powstały przy tej konwersji.
+Rozłączne, poprawnie zamknięte bryły mogą oznaczać osobne budynki
+lub brakujący fragment elewacji. Samo ostrzeżenie nie blokuje STL.
+
+Po zatwierdzeniu łaty lub wyczyszczeniu zaznaczenia **Save mesh (OBJ)**
+i **Save geometry report** umożliwiają zapis siatki oraz diagnostyki nawet
+po wykryciu błędów. **Export STL** wymaga pozytywnego wyniku kontroli.
 Po aktualizacji trzeba [zainstalować zależności i ponownie uruchomić serwer](../../LOCAL_DEVELOPMENT.md).
 [Opis algorytmu i limitów](../../tools/sustainability/CFD.md) zawiera też
 metodę porównania nachylenia ścian w modelu i wyeksportowanym STL.

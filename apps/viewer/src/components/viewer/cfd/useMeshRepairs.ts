@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { resolve as t } from '@/i18n/registry';
-import { applyPatch, proposePatch } from '@/lib/cfd/build';
+import { applyPatch, cleanPreview, proposePatch } from '@/lib/cfd/build';
 import type { CfdEdge, CfdProposal, CfdResult, CfdSource } from '@/lib/cfd/types';
 
 // History stores only validated preview revisions. Always keep the latest
@@ -27,14 +27,15 @@ export function useMeshRepairs(initial: CfdResult, source: CfdSource, fresh: boo
   const [edges, setEdges] = useState<CfdEdge[]>([]);
   const [proposal, setProposal] = useState<CfdProposal>();
   const [error, setError] = useState<string>();
-  const [applying, setApplying] = useState(false);
+  const [job, setJob] = useState<'patch' | 'clean'>();
+  const applying = !!job;
   const active = useRef<AbortController | null>(null);
   const reset = useCallback(() => {
     active.current?.abort();
     active.current = null;
     setError(undefined);
     setProposal(undefined);
-    setApplying(false);
+    setJob(undefined);
   }, []);
   const clear = useCallback(() => {
     reset();
@@ -71,27 +72,39 @@ export function useMeshRepairs(initial: CfdResult, source: CfdSource, fresh: boo
     };
   }, [result, edges, fresh, selectedOnly]);
 
-  async function apply() {
-    if (!fresh || !proposal || applying) return;
+  // Cleaning is available even with no picked edges and must be cancellable
+  // on close, model changes and navigation just like a local patch.
+  useEffect(() => () => active.current?.abort(), [fresh]);
+
+  async function edit(action: 'patch' | 'clean') {
+    if (!fresh || applying || (action === 'patch' ? !proposal : edges.length > 0)) return;
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
-    setApplying(true);
+    setJob(action);
     setError(undefined);
     try {
-      const edited = await applyPatch(source, result, edges, selectedOnly, controller.signal);
+      const edited = action === 'clean' ? await cleanPreview(source, result, controller.signal)
+        : await applyPatch(source, result, edges, selectedOnly, controller.signal);
       controller.signal.throwIfAborted();
       clear();
       setHistory(retain(history, edited));
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
-      if (active.current === controller) setApplying(false);
+      if (active.current === controller) setJob(undefined);
     }
   }
 
   return {
-    result, enabled, edges, proposal, onEdge, apply, applying, clear, error, selectedOnly,
+    result, enabled, edges, proposal, onEdge, applying, clear, error, selectedOnly, job,
+    apply: () => edit('patch'), clean: () => edit('clean'),
+    selectRim(rim: CfdEdge[]) {
+      if (!fresh || applying || edges.length) return;
+      clear();
+      setEdges(rim);
+    },
+    lastWasCleanup: !!history[1] && result.diagnostics.manualRepairs === history[1].diagnostics.manualRepairs,
     togglePartial() { reset(); setSelectedOnly(!selectedOnly); },
     toggle() { clear(); setEnabled(!enabled); },
     canUndo: history.length > 1,

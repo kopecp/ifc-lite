@@ -118,7 +118,7 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
     });
   const checkpoint = () => { signal.throwIfAborted(); if (!current(useViewerStore.getState())) throw new Error(t('cfd.stale')); };
   const source: CfdSource = { version: 1, positions: [], indices: [], origin: [0, 0, 0],
-    gapTolerance: options.gapTolerance, sealOpenings: options.sealOpenings, allowWrap: options.allowWrap,
+    gapTolerance: options.gapTolerance, sealOpenings: options.sealOpenings,
     filterDetails: options.filterDetails ?? true, parts: [], sources: [] };
   let visibilityExcludedTriangles = 0;
   const retyped = retypedClasses(state);

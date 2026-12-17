@@ -20,7 +20,7 @@ export default function ShellPane({ onClose }: { onClose(): void }) {
   const models = useViewerStore(s => s.models);
   const available = [...models.values()].filter(model => !!model.geometryResult);
   const [options, setOptions] = useState<CfdOptions>(() => ({ modelIds: available.filter(model => model.visible).map(model => model.id),
-    visibleOnly: false, filterDetails: true, gapTolerance: 1, sealOpenings: true, allowWrap: true }));
+    visibleOnly: false, filterDetails: true, gapTolerance: 1, sealOpenings: true }));
   const [review, setReview] = useState<{ input: CfdInput; result: CfdResult }>();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const running = useRef<AbortController | null>(null);
@@ -81,15 +81,6 @@ export default function ShellPane({ onClose }: { onClose(): void }) {
               {t('cfd.sealOpenings')}
             </label>
             <p id="cfd-seal-help" className="text-muted-foreground">{t('cfd.sealHint')}</p>
-          </div>
-          <div className="space-y-2 text-sm">
-            <label className="flex items-center gap-2 font-medium">
-              <input type="checkbox" checked={options.gapTolerance > 0 && options.allowWrap}
-                disabled={!options.gapTolerance} aria-describedby="cfd-wrap-help"
-                onChange={event => setOptions({ ...options, allowWrap: event.target.checked })} />
-              {t('cfd.allowWrap')}
-            </label>
-            <p id="cfd-wrap-help" className="text-muted-foreground">{t('cfd.wrapHint')}</p>
           </div>
         </fieldset>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

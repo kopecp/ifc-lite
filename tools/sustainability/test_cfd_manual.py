@@ -182,48 +182,100 @@ class CfdManualTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "branches"):
             propose(dict(source, edges=[[5, 6], [6, 7]]))
 
-    def test_wrapped_wall_keeps_planar_rims_despite_uneven_adjacent_triangles(self):
-        mesh = build(pierced_wall())
-        a, b = vertex(mesh, 1, .5, 1), vertex(mesh, 1, 1, 2)
-        c, d = vertex(mesh, 3, 1, 2), vertex(mesh, 3, .5, 1)
-        mesh["edges"] = [[a, b], [c, d]]
-        # Simulate the angular scatter after wrapping by moving one vertex
-        # outside the opening. Neither rim nor the subdivided reveal moves.
-        corner = vertex(mesh, 0, 0, 0)
-        mesh["positions"][3 * corner + 1] += 1 / 32
+    def test_explicit_sheet_connects_solid_edges_and_retains_all_input_faces(self):
+        mesh = build(combine(cube(), cube((3, 0, 0), (5, 2, 2))))
+        a, b = vertex(mesh, 2, 0, 2), vertex(mesh, 2, 2, 2)
+        c, d = vertex(mesh, 3, 2, 2), vertex(mesh, 3, 0, 2)
+        edges = [[b, a], [d, c]]
         with self.assertRaisesRegex(ValueError, "No unique opening"):
-            propose(mesh)
-        mesh["diagnostics"].update(extraction="alpha-wrap", gapTolerance=1.)
-        proposal = propose(mesh)
-        self.assertEqual(proposal["kind"], "through")
-        result = repair(mesh)
+            propose(dict(mesh, edges=edges))
+        payload = dict(mesh, edges=edges, selectedOnly=True)
+        proposal = propose(payload)
+        self.assertEqual(proposal["kind"], "sheet")
+        self.assertEqual(proposal["removedTriangles"], [])
+        self.assertEqual(set(proposal["indices"]), {a, b, c, d})
+        self.assertEqual(len(proposal["indices"]), 6)
+        self.assertEqual(proposal, propose(dict(payload, edges=[[c, d], [a, b]])))
+        p, q, r = np.reshape(mesh["positions"], (-1, 3))[np.reshape(proposal["indices"], (-1, 3))].transpose(1, 0, 2)
+        self.assertTrue(np.all(np.cross(q - p, r - p)[:, 2] > 0))
+        result = repair(payload)
         self.assert_preview_matches(mesh, proposal, result)
-        self.assertTrue(result["diagnostics"]["watertight"])
-        p, q, r = np.reshape(mesh["positions"], (-1, 3))[np.reshape(mesh["indices"], (-1, 3))].transpose(1, 0, 2)
-        before = np.sum(p * np.cross(q, r)) / 6
-        self.assertAlmostEqual(result["diagnostics"]["volume"] - before, 2 * 1 * .25)
-        # The relaxed search must not relax the plane check on the rim.
-        mesh["positions"][3 * a + 1] += 1 / 32
-        with self.assertRaises(ValueError):
-            propose(mesh)
+        report = result["diagnostics"]
+        self.assertEqual(report["nonManifoldEdges"], 2)
+        self.assertEqual(report["boundaryEdges"], 2)
+        self.assertEqual(report["selfIntersections"], 0)
+        self.assertFalse(report["watertight"])
+        self.assertTrue(report["warnings"])
 
-    def test_wrapped_search_respects_offset_without_flattening_the_rim(self):
+    def test_explicit_sheet_matches_winding_of_a_free_edge_next_to_a_solid(self):
+        panel = cube()
+        panel["indices"] = panel["indices"][6:12]
+        mesh = combine(panel, cube((3, 0, 0), (5, 2, 2)))
+        payload = dict(mesh, edges=[[5, 6], [12, 15]], selectedOnly=True)
+        proposal = propose(payload)
+        self.assertEqual(proposal["kind"], "sheet")
+        # The existing panel runs 5 -> 6. The sheet must run 6 -> 5.
+        patch = np.reshape(proposal["indices"], (-1, 3))
+        self.assertTrue(np.any((patch == 6) & (np.roll(patch, -1, axis=1) == 5)))
+        result = repair(payload)
+        self.assert_preview_matches(mesh, proposal, result)
+        self.assertEqual(result["diagnostics"]["nonManifoldEdges"], 1)
+
+    def test_explicit_triangle_on_a_slanted_rim_keeps_the_reveal_faces(self):
         mesh = build(pierced_wall())
         a, b = vertex(mesh, 1, .5, 1), vertex(mesh, 1, 1, 2)
         c, d = vertex(mesh, 3, 1, 2), vertex(mesh, 3, .5, 1)
-        mesh["edges"] = [[a, b], [c, d]]
-        mesh["positions"][3 * a + 1] += 1 / 64
-        mesh["diagnostics"].update(extraction="alpha-wrap", gapTolerance=1., wrapOffset=.002)
-        with self.assertRaises(ValueError):
-            propose(mesh)
-        mesh["diagnostics"]["wrapOffset"] = .005
-        result = repair(mesh)
-        self.assertTrue(result["diagnostics"]["watertight"])
-        self.assert_preview_matches(mesh, propose(mesh), result)
-        self.assertIsInstance(vertex(result, 1, .5 + 1 / 64, 1), int)
-        mesh["diagnostics"]["wrapOffset"] = .01
-        with self.assertRaises(ValueError):
-            propose(mesh)
+        for edges, expected in (([[a, b], [c, b]], {a, b, c}),
+                                ([[a, b], [c, b], [c, d]], {a, b, c, d}),
+                                ([[a, b], [c, b], [c, d], [d, a]], {a, b, c, d})):
+            with self.subTest(edges=edges):
+                payload = dict(mesh, edges=edges, selectedOnly=True)
+                proposal = propose(payload)
+                self.assertEqual(proposal["kind"], "sheet")
+                self.assertEqual(set(proposal["indices"]), expected)
+                self.assertEqual(proposal["removedTriangles"], [])
+                result = repair(payload)
+                self.assert_preview_matches(mesh, proposal, result)
+                self.assertFalse(result["diagnostics"]["watertight"])
+
+    def test_explicit_sheet_rejects_duplicate_overlap_obstacle_and_invalid_chains(self):
+        other = cube((3, 0, 0), (5, 2, 2))
+        mesh = combine(cube(), other)
+        for edges, reason in (([[4, 5], [5, 6]], "occupied"),  # Existing top triangle.
+                              ([[5, 6], [6, 7]], "intersect"),  # Overlaps the other diagonal.
+                              ([[5, 6], [5, 4], [1, 5]], "unbranched"),
+                              ([[5, 6], [12, 8]], "not planar")):
+            with self.subTest(edges=edges), self.assertRaisesRegex(ValueError, reason):
+                propose(dict(mesh, edges=edges, selectedOnly=True))
+        obstacle = cube((2.3, .4, 1.8), (2.6, .8, 2.2))
+        with self.assertRaisesRegex(ValueError, "intersect"):
+            repair(dict(combine(mesh, obstacle), edges=[[5, 6], [12, 15]], selectedOnly=True))
+        distant = cube((50, 0, 0), (52, 2, 2))
+        with self.assertRaisesRegex(ValueError, "too far apart"):
+            propose(dict(combine(cube(), distant), edges=[[5, 6], [12, 15]], selectedOnly=True))
+
+    def test_manual_repair_retains_double_precision_away_from_patch(self):
+        mesh = combine(missing_top(), cube((3.123456789, 0, 0), (4.456789123, 2, 2)))
+        payload = dict(mesh, edges=[[4, 5], [5, 6]])
+        self.assert_preview_matches(mesh, propose(payload), repair(payload))
+
+    def test_incomplete_reveal_offers_only_the_entire_picked_rim_on_its_original_plane(self):
+        mesh = build(pierced_wall())
+        vertices = np.reshape(mesh["positions"], (-1, 3))
+        faces = np.reshape(mesh["indices"], (-1, 3))
+        depth = vertices[:, 1] - .5 * vertices[:, 2]
+        # A visibility pass can remove the far wall but leave the reveal.
+        mesh["indices"] = faces[~np.all(np.isclose(depth[faces], .25), axis=1)].ravel().tolist()
+        a, b = vertex(mesh, 1, .5, 1), vertex(mesh, 1, 1, 2)
+        c, d = vertex(mesh, 3, 1, 2), vertex(mesh, 3, .5, 1)
+        payload = dict(mesh, edges=[[a, b], [c, d]])
+        proposal = propose(payload)
+        self.assertEqual(proposal["kind"], "sheet")
+        self.assertEqual(proposal["removedTriangles"], [])
+        self.assertEqual(set(proposal["indices"]), {a, b, c, d})
+        result = repair(payload)
+        self.assert_preview_matches(mesh, proposal, result)
+        self.assertFalse(result["diagnostics"]["watertight"])
 
     def test_blind_recess_has_no_second_rim(self):
         backing = cube((0, .25, 0), (4, .5, 3))
@@ -234,10 +286,8 @@ class CfdManualTests(unittest.TestCase):
         self.assertTrue(mesh["diagnostics"]["watertight"])
         a, b = vertex(mesh, 1, .5, 1), vertex(mesh, 1, 1, 2)
         c, d = vertex(mesh, 3, 1, 2), vertex(mesh, 3, .5, 1)
-        for mode in ("source-faces", "alpha-wrap"):
-            mesh["diagnostics"].update(extraction=mode, gapTolerance=1.)
-            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "No unique opening"):
-                propose(dict(mesh, edges=[[a, b], [c, d]]))
+        with self.assertRaisesRegex(ValueError, "No unique opening"):
+            propose(dict(mesh, edges=[[a, b], [c, d]]))
 
 
 if __name__ == "__main__":

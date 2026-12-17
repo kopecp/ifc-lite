@@ -152,14 +152,14 @@ class CfdTests(unittest.TestCase):
         wall = pierced_wall(.5, .5)
         # Its longer dimension is sqrt(.5**2 + .25**2) in the facade.
         self.assert_closed(build(dict(wall, gapTolerance=.5)), 3 - .5 * .5 * .25)
-        result = build(dict(wall, gapTolerance=.56, allowWrap=False))
+        result = build(dict(wall, gapTolerance=.56))
         self.assert_closed(result, 3)
         self.assertEqual(result["diagnostics"]["patchedHoles"], 2)
 
     def test_patch_crosses_four_anonymous_solids_without_any_ifc_data(self):
         source = pierced_wall(.4, .4)
         del source["parts"]
-        source.update(sealOpenings=False, allowWrap=False)
+        source.update(sealOpenings=False)
         self.assert_closed(build(source), 2.96)
         for parts in ([], [dict(firstTriangle=i * 12, triangleCount=12, elementId=i + 1,
                                 ifcType="IfcBuildingElementProxy") for i in range(4)]):
@@ -271,7 +271,7 @@ class CfdTests(unittest.TestCase):
         source["gapTolerance"] = float("nan")
         with self.assertRaisesRegex(ValueError, "finite"):
             build(source)
-        for name in ("sealOpenings", "allowWrap"):
+        for name in ("sealOpenings", "filterDetails"):
             with self.assertRaisesRegex(ValueError, "boolean"):
                 build(dict(cube(), **{name: 1}))
         for invalid in [dict(firstTriangle=46), dict(elementId=1), dict(hostElementId=True)]:
@@ -310,21 +310,57 @@ class CfdTests(unittest.TestCase):
         self.assertEqual(set(counts), {2}, "Edge counts alone miss a point contact.")
         self.assertEqual(nonmanifold_vertices(faces), [0])
 
-    def test_checkerboard_roof_steps_need_explicit_nonzero_repair_span(self):
+    def test_checkerboard_roof_keeps_source_corners_even_when_a_touching_edge_blocks_export(self):
         source = combine(cube((0, 0, 0), (2, 2, 1)), cube((0, 0, 1), (1, 1, 3)),
                          cube((1, 1, 1), (2, 2, 3)))
         direct = build(source)
         self.assertFalse(direct["diagnostics"]["watertight"])
         self.assertGreater(direct["diagnostics"]["nonManifoldEdges"], 0)
         source["gapTolerance"] = .1
-        self.assertFalse(build(dict(source, allowWrap=False))["diagnostics"]["watertight"])
         result = build(source)
-        self.assert_closed(result)
-        self.assertEqual(result["diagnostics"]["nonManifoldVertices"], 0)
-        self.assertEqual(result["diagnostics"]["degenerateTriangles"], 0)
-        self.assertEqual(result["diagnostics"]["extraction"], "alpha-wrap")
-        self.assertGreater(result["diagnostics"]["projectedVertices"], 0)
-        self.assertLess(abs(result["diagnostics"]["volume"] - 8), .05)
+        self.assertFalse(result["diagnostics"]["watertight"])
+        self.assertEqual(result["diagnostics"]["extraction"], "source-faces")
+        self.assertEqual(result["diagnostics"]["nonManifoldEdges"], 1)
+        self.assertEqual(result["diagnostics"]["volume"], 8)
+        self.assertEqual(set(result["positions"]), {0, 1, 2, 3})
+
+    def test_large_exterior_retains_original_leaning_faces_and_removes_hidden_solids(self):
+        # Exercise the actual dispatch boundary, not a mock of the intersector.
+        source = cube((0, 0, 0), (12, 12, 12))
+        for i in range(2100):
+            low = .1 + np.array([i % 15, (i // 15) % 15, i // 225]) * .7
+            small = cube(low, low + .2)
+            offset = len(source["positions"]) // 3
+            source["positions"].extend(small["positions"])
+            source["indices"].extend(index + offset for index in small["indices"])
+        vertices = np.reshape(source["positions"], (-1, 3))
+        vertices[:, 1] += .32456789125 * vertices[:, 2]
+        source["positions"] = vertices.ravel().tolist()
+        result = build(source)
+        self.assertEqual(result["diagnostics"]["extraction"], "exposed-components")
+        self.assertEqual(result["diagnostics"]["occludedTriangles"], 2100 * 12)
+        self.assertEqual(result["diagnostics"]["outputTriangles"], 12)
+        self.assertEqual(set(map(tuple, np.reshape(result["positions"], (-1, 3)))), set(map(tuple, vertices[:8])))
+        self.assert_closed(result, 12**3)
+        from cfd import clean
+        panels = clean(result)
+        self.assertEqual(panels["diagnostics"]["extraction"], "exposed-panels")
+        self.assertEqual(panels["diagnostics"]["occludedTriangles"], 2100 * 12)
+        self.assert_closed(panels, 12**3)
+
+    def test_split_open_panels_keeps_both_source_planes_and_total_area(self):
+        from cfd import clean
+        mesh = dict(version=1, positions=[0, 0, 0, 2, 0, 0, 0, 2, 0, .5, 0, -1, .5, 0, 1, .5, 2, 0],
+                    indices=[0, 1, 2, 3, 4, 5], gapTolerance=0.)
+        preview = build(mesh)
+        self.assertAlmostEqual(preview["diagnostics"]["area"], 4.)
+        self.assertEqual(preview["diagnostics"]["outputTriangles"], 2)
+        result = clean(clean(preview))
+        triangles = np.reshape(result["positions"], (-1, 3))[np.reshape(result["indices"], (-1, 3))]
+        self.assertGreater(len(triangles), 2)
+        self.assertAlmostEqual(result["diagnostics"]["area"], 4.)
+        self.assertFalse(result["diagnostics"]["watertight"])
+        self.assertTrue(all(np.all(t[:, 0] == .5) or np.all(t[:, 2] == 0) for t in triangles))
 
 
 if __name__ == "__main__":

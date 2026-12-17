@@ -9,7 +9,7 @@ import type { CfdSource } from './types';
 it('binary CFD protocol preserves Float64 metric coordinates, every triangle and element provenance', () => {
   const source: CfdSource = { version: 1, positions: [0.123456789012345, 2, 3, 4, 5, 6, 7, 8, 9],
     indices: Array.from({ length: 252001 * 3 }, (_, i) => i % 3), origin: [500000, 6000000, 100],
-    gapTolerance: 0, sealOpenings: true, allowWrap: false, sources: [],
+    gapTolerance: 0, sealOpenings: true, sources: [],
     parts: [
       { firstTriangle: 0, triangleCount: 252000, ifcType: 'IfcWall', elementId: 1 },
       { firstTriangle: 252000, triangleCount: 1, ifcType: 'IfcWindow', elementId: 2, hostElementId: 1 },
@@ -21,7 +21,6 @@ it('binary CFD protocol preserves Float64 metric coordinates, every triangle and
   assert.deepEqual(metadata.parts, source.parts);
   assert.deepEqual(metadata.origin, source.origin);
   assert.equal(metadata.gapTolerance, 0);
-  assert.equal(metadata.allowWrap, false);
   assert.equal(metadata.sealOpenings, true, 'IFC sealing is independent of generic patching');
   const offset = Math.ceil((16 + size) / 8) * 8;
   assert.deepEqual(Array.from(new Float64Array(encoded, offset, metadata.positionValues)), source.positions);
