@@ -212,6 +212,11 @@ export class PdfAppearanceSource<B extends AppearanceBitmap = ImageBitmap> {
     }
     return result.page;
   }
+  /** Exact original bytes for an explicitly saved working project, never a password. */
+  originalBytes(): Uint8Array<ArrayBuffer> { this.check(); return new Uint8Array(this.bytes); }
+  /** Passwords remain private. Project snapshots omit these originals and
+   * reopen their placed images; the source must be unlocked again explicitly. */
+  get passwordProtected(): boolean { this.check(); return this.password !== undefined; }
   /** Drop the document's temporary raster lease after a catalog/model owner adopts it. */
   releaseRaster(assetId: string): void {
     if (!this.derived.delete(assetId)) return;

@@ -31,6 +31,7 @@ function refusalKey(reason: RevertRefusal): TranslationKey {
     case 'properties-loading':
     case 'properties-failed':
     case 'id-space-exhausted':
+    case 'project-reference':
     case 'unbounded-read-only': return mutationDenialKey(reason);
     case 'stale': return 'changesPanel.revertStale';
     case 'edit-mode':
@@ -56,6 +57,8 @@ export function ChangesPanel({ onClose }: { onClose?: () => void }) {
     ? t('exportDialog.changesOnlyLabel.ifc5') : t('exportDialog.changesOnlyLabel.default');
   const [error, setError] = useState<TranslationKey | null>(null);
   const rows = useMemo(() => {
+    // Targets can change in-place when an overlay is republished.
+    void mutationVersion;
     pruneInverseMutationTargets(useViewerStore);
     return changeOperations(undoStacks, mutationBatchTags, inverseMutationTargets(useViewerStore));
   }, [undoStacks, mutationBatchTags, mutationVersion]);

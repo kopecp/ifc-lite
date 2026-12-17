@@ -59,6 +59,7 @@ const logRefusedComposition = (error: unknown) => console.warn('[toolbar] IFCX c
 export { isSupportedModelFile };
 
 export interface FileCommands {
+  loadProjectFile?: ReturnType<typeof useIfcLoader>['loadFile'];
   /**
    * Render once inside the toolbar: the two hidden `<input type="file">`
    * fallbacks plus the Share dialog (when collab is enabled). The dialog
@@ -388,7 +389,7 @@ export function useFileCommands(): FileCommands {
   );
 
   return {
-    fileInputs,
+    fileInputs, loadProjectFile: loadFile,
     openShareDialog,
     handleOpenClick,
     handleAddModelClick,

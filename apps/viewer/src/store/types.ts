@@ -537,13 +537,13 @@ export interface PreAlignmentSnapshot {
   instancedGeometryAabbs: Map<number, EntityWorldAabb> | undefined;
 }
 export interface FederatedModel extends ModelLoadReportFields {
+  projectAccess?: 'linked' | 'copy'; // External working-project sources have no writable overlay.
   hasOverlayCapacity?: boolean; // false when the overlay range is exhausted; unset counts as capacity.
   id: string; // UUID generated on load.
   name: string; // Display name (filename by default, user can rename)
   sourceFingerprint?: string; // Durable identity for persisted model filters.
   sourceContentHash?: string; // Full-content identity for workspace placements.
   sourceReadRefused?: boolean; // Explicit pre-acquisition refusal, distinct from a published load error (#10264).
-  /** Parsed IFC data model */
   ifcDataStore: IfcDataStore | null;
   /** Non-IFC source semantics, kept outside the IFC data store by design; `terrainImagery` is imagery draped on it (#5942), provenance only. */
   landXmlDocument?: LandXmlTinDocument; terrainImagery?: import('../lib/terrain-imagery/drape-state.js').TerrainImageryDrape;

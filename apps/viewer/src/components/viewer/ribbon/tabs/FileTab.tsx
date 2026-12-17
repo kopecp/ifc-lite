@@ -28,6 +28,7 @@ import {
   RibbonContentSmallButton,
 } from '../primitives';
 import { RibbonCommandLargeButton, RibbonCommandSmallButton } from '../command-button';
+import { WorkingProjectButton } from '../../working-project/WorkingProjectButton';
 
 /** Renders model input/output, federation alignment, export, share, and help commands. */
 export function FileTab({
@@ -94,6 +95,7 @@ export function FileTab({
       <RibbonGroupDivider />
 
       <RibbonGroup label={t('ribbon.file.federationGroup')}>
+        <WorkingProjectButton load={fileCommands.loadProjectFile} />
         <RibbonSmallStack>
           <RibbonCommandSmallButton commandId="model:reposition" icon={Reposition} />
           <RibbonCommandSmallButton

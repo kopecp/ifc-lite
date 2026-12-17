@@ -43,7 +43,7 @@ export function modelStoreys(s: Pick<ViewerState, 'models' | 'mutationViews'>, m
 /** Models the workspace can open on: the ones carrying parsed IFC data. */
 export function editableModels(s: ViewerState): { id: string; name: string }[] {
   return [...s.models.entries()]
-    .filter(([, model]) => model.ifcDataStore != null)
+    .filter(([, model]) => model.ifcDataStore != null && !model.projectAccess)
     .map(([id, model]) => ({ id, name: model.name }));
 }
 

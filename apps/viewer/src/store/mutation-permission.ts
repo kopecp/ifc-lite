@@ -11,7 +11,7 @@ import { hasUnboundedStreamingModel } from './unboundedStreaming.js';
 type MutationPermissionState = Pick<ViewerState, 'editEnabled' | 'canCollabEdit' | 'models' | 'ifcDataStore'> & Partial<Pick<ViewerState, 'serverPropertiesRuns' | 'mutationViews'>>;
 
 /** `switched-off`: the deploying host switched editing off (`edit.model`, see `lib/features`). */
-const MUTATION_DENIAL_REASONS = ['switched-off', 'edit-mode', 'collab-role', 'model-unavailable', 'workflow-running', 'layer-publishing', 'properties-loading', 'properties-failed', 'id-space-exhausted', 'unbounded-read-only'] as const;
+const MUTATION_DENIAL_REASONS = ['switched-off', 'edit-mode', 'collab-role', 'model-unavailable', 'workflow-running', 'layer-publishing', 'properties-loading', 'properties-failed', 'id-space-exhausted', 'unbounded-read-only', 'project-reference'] as const;
 export type MutationDenialReason = typeof MUTATION_DENIAL_REASONS[number];
 
 export function isMutationDenialReason(value: string): value is MutationDenialReason {
@@ -30,6 +30,7 @@ export function mutationDenialKey(reason: MutationDenialReason) {
     case 'properties-failed': return 'mutationPermission.propertiesFailed' as const;
     case 'id-space-exhausted': return 'mutationPermission.idSpaceExhausted' as const;
     case 'unbounded-read-only': return 'mutationPermission.unboundedReadOnly' as const;
+    case 'project-reference': return 'engineering.readonly' as const;
   }
 }
 
@@ -106,6 +107,7 @@ function checkMutationPermission(
   if (modelId !== undefined) {
     const model = getModelForRef(state, modelId);
     if (!model?.ifcDataStore) return { allowed: false, reason: 'model-unavailable' };
+    if (state.models.get(modelId)?.projectAccess) return { allowed: false, reason: 'project-reference' };
     if (state.models.get(modelId)?.hasOverlayCapacity === false) {
       return { allowed: false, reason: 'id-space-exhausted' };
     }
@@ -157,6 +159,7 @@ export function mutationDenialMessage(reason: MutationDenialReason): string {
     case 'properties-failed': return 'The model\'s properties could not be loaded, so it cannot be edited';
     case 'id-space-exhausted': return 'This model does not have enough safe entity IDs for edits in this session';
     case 'unbounded-read-only': return 'This model is open in read-only streaming mode and cannot be edited';
+    case 'project-reference': return 'This project reference is read-only. Choose an editable model.';
   }
 }
 
