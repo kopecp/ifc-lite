@@ -7,7 +7,7 @@ import { useViewerStore } from '@/store';
 import { toPreparedOverlayGlobalId } from '@/store/federation-overlay-publication';
 import { toRenderTranslation } from '@/lib/model-placement/translation';
 import { computeFullSourceHash } from '@/utils/sourceContentHash';
-import { prepareAuthoredProduct } from '../prepare-authored-product';
+import { prepareReferenceTarget } from '../prepare-reference-target';
 import { referenceFrameStatus } from '../reference-runtime/frame';
 import { createAppearancePlanner, type AppearancePlanner } from '../planner-worker-client';
 import { commitAuthoredProduct } from '../authored-product-command';
@@ -96,7 +96,7 @@ export async function checkPdfReferenceVectors(referenceId: string,
         if (report.rasterOnly) throw new Error('This page has no vector drawing content. Keep it as a raster reference.');
         if (!report.exact && !request.acceptPartial) throw new Error('Accept the fidelity report above before preparing a partial conversion.');
         if (report.convertiblePaths === 0) throw new Error('This page has no convertible vector paths.');
-        const target = await prepareAuthoredProduct(modelId, signal, () => check(signal));
+        const target = await prepareReferenceTarget(modelId, signal, () => check(signal));
         const sourceIfcSha256 = await computeFullSourceHash(target.bytes);
         if (!sourceIfcSha256) throw new Error('This browser could not verify the target IFC snapshot.');
         target.validate();

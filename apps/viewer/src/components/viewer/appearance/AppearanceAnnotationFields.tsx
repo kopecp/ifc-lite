@@ -23,7 +23,10 @@ export function AppearanceAnnotationFields({ referenceId, name, disabled }: {
   referenceId: string; name: string; disabled: boolean;
 }) {
   const { t } = useTranslation();
-  const { modelId, containerId, eligible, containers, setChosenModel, setChosenContainer } = useIfcAuthoringTarget();
+  const session = useViewerStore(state => state.session);
+  const { modelId, containerId, eligible, containers, setChosenModel, setChosenContainer } = useIfcAuthoringTarget(
+    session ? { modelId: session.modelId, containerId: session.storeyId ?? undefined } : undefined,
+  );
   const denialReason = useMutationDenialReason(modelId || undefined);
   const room = useViewerStore(state => state.collabRoomId);
   const [Name, setName] = useState(name);

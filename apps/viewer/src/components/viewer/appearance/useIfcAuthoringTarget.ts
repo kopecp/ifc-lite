@@ -4,18 +4,25 @@
 import { useState } from 'react';
 import { IfcTypeEnum, type SpatialNode } from '@ifc-lite/data';
 import { useViewerStore } from '@/store';
+import { effectiveSpatialProject } from '@/components/viewer/hierarchy/effectiveStoreyNodes';
 
-/** Shared destination defaults for drawings and captured surfaces. */
-export function useIfcAuthoringTarget() {
+/** Shared destination defaults for drawings and captured surfaces. A preferred
+ * initial destination never replaces an explicit choice after mounting. */
+export function useIfcAuthoringTarget(initialTarget?: { modelId: string; containerId?: number }) {
   const models = useViewerStore(state => state.models);
   const activeModel = useViewerStore(state => state.activeModelId);
   const activeStorey = useViewerStore(state => state.activeStorey);
+  useViewerStore(state => state.mutationVersion);
   const eligible = [...models.values()].filter(model => model.ifcDataStore?.spatialHierarchy?.project && !/\.glb$/i.test(model.sourceFile?.name ?? '') && model.schemaVersion.startsWith('IFC4'));
-  const [chosenModel, setChosenModel] = useState(activeModel ?? '');
+  const initialModel = initialTarget && eligible.some(model => model.id === initialTarget.modelId)
+    ? initialTarget.modelId : activeModel ?? '';
+  const [chosenModel, setChosenModel] = useState(initialModel);
   const modelId = eligible.some(model => model.id === chosenModel) ? chosenModel : eligible[0]?.id ?? '';
   const model = models.get(modelId);
+  const view = useViewerStore(state => state.mutationViews.get(modelId));
   const containers: SpatialNode[] = [];
-  const pendingNodes = model?.ifcDataStore?.spatialHierarchy?.project ? [model.ifcDataStore.spatialHierarchy.project] : [];
+  const project = model?.ifcDataStore ? effectiveSpatialProject(model.ifcDataStore, view) : undefined;
+  const pendingNodes = project ? [project] : [];
   const visited = new Set<number>();
   while (pendingNodes.length) {
     const node = pendingNodes.pop()!;
@@ -24,7 +31,9 @@ export function useIfcAuthoringTarget() {
     if (node.type !== IfcTypeEnum.IfcProject) containers.push(node);
     pendingNodes.push(...node.children.slice().reverse());
   }
-  const [chosenContainer, setChosenContainer] = useState<number | undefined>();
+  const [chosenContainer, setChosenContainer] = useState<number | undefined>(
+    initialTarget?.modelId === initialModel ? initialTarget.containerId : undefined,
+  );
   const preferred = activeStorey?.modelId === modelId ? activeStorey.expressId : undefined;
   const containerId = containers.find(node => node.expressId === chosenContainer)?.expressId
     ?? containers.find(node => node.expressId === preferred)?.expressId

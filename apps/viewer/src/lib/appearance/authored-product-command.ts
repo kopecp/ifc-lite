@@ -53,7 +53,7 @@ export async function commitAuthoredProduct(modelId: string, assetIds: readonly 
   let installed = false, hierarchyInstalled = false, published = false;
   const hierarchy = data.spatialHierarchy;
   const membership = (present: boolean) => {
-    if (hierarchy) setTexturedProductMembership(hierarchy, containerId, native.objectId, present);
+    if (hierarchy) setTexturedProductMembership(hierarchy, containerId, native.objectId, present, view);
   };
   try {
     for (const id of assets) appearanceAssets.retain(id, owner);
