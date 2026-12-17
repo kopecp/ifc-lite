@@ -25,6 +25,8 @@ export const sheetsEn = {
   'sheetEditor.ccw': 'Rotate left 90°',
   'sheetEditor.cw': 'Rotate right 90°',
   'sheetEditor.size': 'Scale (%)',
+  'sheetEditor.positive': 'Enter a number greater than zero.',
+  'sheetEditor.number': 'Enter a number.',
   'sheetEditor.scaleHint': '100% is the saved size. Scaling and rotation keep A fixed.',
   'sheetEditor.x': 'X of A (m)',
   'sheetEditor.y': 'Y of A (m)',

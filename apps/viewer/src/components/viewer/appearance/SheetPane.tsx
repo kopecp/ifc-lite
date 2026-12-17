@@ -19,6 +19,7 @@ import { AppearanceSourceFields, appearanceSelectClass } from './AppearanceSourc
 import { AppearanceCalibrationFields } from './AppearanceCalibrationFields';
 import { AppearancePdfFields, AppearancePdfPassword } from './AppearancePdfFields';
 import { resolveLocalizedMessage } from './localized-message';
+import { InspectorCaption, InspectorSection } from '../model-inspector/InspectorControls';
 import { SheetLibrary } from './SheetLibrary';
 import { SheetMeasure, SheetTransformFields } from './SheetControls';
 import { useSheetRegistration } from './useSheetRegistration';
@@ -60,15 +61,14 @@ export default function SheetPane({ mode, editId }: { mode: 'add' | 'browse' | '
     if (original && saved && currentId !== saved.storeyId) useViewerStore.getState().setSessionStorey(saved.storeyId);
     if (close) closeEngineeringPane(); else showSheets('browse');
   }
-  return <aside data-sheet-pane aria-label={title} className="flex h-full w-[336px] max-w-[48%] shrink-0 flex-col overflow-hidden border-l bg-background text-foreground">
-    <header className="shrink-0 space-y-3 border-b p-3">
-      <div className="flex items-center gap-2">
+  return <div data-sheet-pane aria-label={title} className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
+    <header className="shrink-0">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
         {mode === 'add' ? <FilePlus2 className="size-4" /> : <FileText className="size-4" />}
-        <h2 className="flex-1 text-sm font-semibold">{title}</h2>
+        <h2 className="flex-1 text-xs font-medium">{title}</h2>
         <IconButton type="button" size="icon-xs" label={t('common.close')} disabled={busy} onClick={() => cancel(true)}><X /></IconButton>
       </div>
-      <label className="block space-y-1.5 text-xs">
-        <span className="flex items-center gap-1.5 font-medium"><Layers className="size-3.5" />{t('sheetEditor.level')}</span>
+      <InspectorSection title={t('sheetEditor.level')} aside={<Layers className="size-3.5 text-muted-foreground" />}>
         <select className={appearanceSelectClass} aria-label={t('sheetEditor.level')} value={level?.storeyId ?? ''}
           disabled={busy || locked} onChange={event => {
             const id = Number(event.currentTarget.value);
@@ -78,14 +78,14 @@ export default function SheetPane({ mode, editId }: { mode: 'add' | 'browse' | '
           {!level && <option value="" disabled>{t('sheetEditor.unassigned')}</option>}
           {levels.map(item => <option key={item.storeyId} value={item.storeyId}>{item.label}</option>)}
         </select>
-      </label>
-      {original && level && saved !== level && <p className="text-xs text-primary">{t('sheetEditor.toLevel', { level: level.label })}</p>}
+        {original && level && saved !== level && <InspectorCaption>{t('sheetEditor.toLevel', { level: level.label })}</InspectorCaption>}
+      </InspectorSection>
     </header>
     {locked || !level || (mode === 'edit' && !original)
       ? <p role="alert" className="p-3 text-xs">{room ? t('appearance.reference.leaveRoom') : denial || (!level ? t('sheetEditor.assign') : t('appearance.reference.drawingRemoved'))}</p>
       : mode === 'browse' ? <SheetLibrary levels={levels} active={level} />
       : <SheetForm level={level} original={original} cancel={cancel} setBusy={setBusy} />}
-  </aside>;
+  </div>;
 }
 
 function SheetForm({ level, original, cancel, setBusy }: {
@@ -118,7 +118,7 @@ function SheetForm({ level, original, cancel, setBusy }: {
         <div className="space-y-2">
           <h3 className="truncate text-xs font-medium" title={name}>{name}</h3>
           {!original.visible && <p className="text-xs text-muted-foreground">{t('sheetEditor.hidden')}</p>}
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('sheetEditor.move')}</p>
+          <InspectorCaption>{t('sheetEditor.move')}</InspectorCaption>
         </div>
         <SheetTransformFields form={form} original={original} />
         {calibration && <SheetMeasure form={form} />}

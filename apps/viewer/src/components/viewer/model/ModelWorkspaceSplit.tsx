@@ -57,7 +57,7 @@ export function ModelWorkspaceSplit({ children }: { children: ReactNode }) {
     const frame = requestAnimationFrame(() => {
       const s = useViewerStore.getState();
       const actual = hostRef.current?.getBoundingClientRect().width ?? 0;
-      if (s.session?.entry === entry && s.modelLayout !== '3d' && actual > 0
+      if (useEngineeringPane.getState().pane?.kind !== 'sheets' && s.session?.entry === entry && s.modelLayout !== '3d' && actual > 0
         && !splitFits(actual) && s.sidebarMode === 'expanded') s.setSidebarMode('collapsed');
     });
     return () => cancelAnimationFrame(frame);

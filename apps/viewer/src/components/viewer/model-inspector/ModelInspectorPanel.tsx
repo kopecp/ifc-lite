@@ -20,6 +20,7 @@ import { EditElement } from '@/icons';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useEngineeringPane } from '@/lib/sustainability/engineering-pane';
 import { useViewerStore } from '@/store';
 import { useTranslation } from '@/i18n';
 import { AUTHORED_KINDS, entityName, layerSetOf, readLayerSet, typeOf } from '@/lib/commands/modeling/authored-kinds';
@@ -37,6 +38,7 @@ import { ChunkErrorBoundary } from '@/components/ChunkErrorBoundary';
 import { Spinner } from '@/components/ui/spinner';
 
 // The storey manager (#9013) and its write path load when it is first opened, not at boot.
+const SheetPane = lazyChunk(() => import('../appearance/SheetPane'));
 const StoreyManager = lazyChunk(() => import('../model/storeys/StoreyManager').then((m) => ({ default: m.StoreyManager })));
 // The layer editor loads with its first use, off the eager bundle (#9296).
 const LayersSection = lazyChunk(() => import('./LayersSection').then((m) => ({ default: m.LayersSection })));
@@ -49,6 +51,15 @@ export function ModelInspectorPanel({ onClose }: { onClose?: () => void }) {
   const { t } = useTranslation();
   const managerOpen = useViewerStore((s) => s.storeyManagerOpen && s.session !== null);
   const [tab, setTab] = useState<'storeys' | 'defaults'>('storeys');
+  const sheets = useEngineeringPane(s => s.pane?.kind === 'sheets' ? s.pane : null);
+  if (!managerOpen && sheets) return (
+    <ChunkErrorBoundary label="Appearance panel">
+      <Suspense fallback={<Spinner label={t('engineering.pdf')} />}>
+        <SheetPane key={sheets.mode === 'edit' ? sheets.id : sheets.mode}
+          mode={sheets.mode} editId={sheets.mode === 'edit' ? sheets.id : undefined} />
+      </Suspense>
+    </ChunkErrorBoundary>
+  );
   if (!managerOpen) return <ModelInspectorBody onClose={onClose} />;
   return (
     <div className="flex h-full min-h-0 flex-col">

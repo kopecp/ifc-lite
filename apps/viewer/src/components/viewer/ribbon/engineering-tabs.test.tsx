@@ -94,6 +94,8 @@ describe('Sustainability manual workflow', () => {
       await until(() => useEngineeringPane.getState().pane?.kind === 'sheets');
       const state = useViewerStore.getState();
       assert.notEqual(state.modelLayout, '3d');
+      assert.equal(state.sidebarActivePanel, 'model');
+      assert.equal(state.sidebarMode, 'expanded');
       assert.equal(state.session?.storeyId, UPPER_STOREY);
       const level = sheetLevels(state).find(item => item.storeyId === state.session?.storeyId);
       assert.deepEqual(level?.settings, {

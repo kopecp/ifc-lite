@@ -29,7 +29,14 @@ export const useSheetWorkspace = create<SheetWorkspace>(() => ({
   onTransform: () => undefined, onPick: () => undefined, onCancelPick: () => undefined,
 }));
 
+function showInspector() {
+  const state = useViewerStore.getState();
+  if (state.storeyManagerOpen) state.setStoreyManagerOpen(false);
+  state.showWorkspacePanel('model', 'programmatic');
+}
+
 export function showSheets(mode: 'add' | 'browse') {
+  showInspector();
   useEngineeringPane.setState({ pane: { kind: 'sheets', mode } });
 }
 
@@ -38,6 +45,7 @@ export function openSheetEditor(id: string) {
   const record = state.appearanceReferences.get(id);
   const session = state.session;
   if (!session || !record || session.activeCommandId || state.collabRoomId || mutationDenial(state, session.modelId)) return;
+  showInspector();
   const pane = useEngineeringPane.getState().pane;
   if (pane?.kind === 'sheets' && pane.mode === 'edit' && pane.id === id) return;
   const level = resolveSheetLevel(record, sheetLevels(state));

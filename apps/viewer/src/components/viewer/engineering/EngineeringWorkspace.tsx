@@ -8,7 +8,6 @@ import { lazyChunk } from '@/lib/lazy-chunk';
 import { closeEngineeringPane, useEngineeringPane } from '@/lib/sustainability/engineering-pane';
 import { EngineeringInstructions } from '../ribbon/tabs/EngineeringGuide';
 
-const SheetPane = lazyChunk(() => import('../appearance/SheetPane'));
 const ProjectPane = lazyChunk(() => import('../working-project/ProjectPane'));
 const AnalyticalPane = lazyChunk(() => import('../sustainability/analytical/AnalyticalPane'));
 const ShellPane = lazyChunk(() => import('../cfd/ShellPane'));
@@ -20,11 +19,14 @@ export function EngineeringWorkspace({ children }: { children: ReactNode }) {
   const reviewing = useWallReviewWorkspace(s => s.open);
   const modeling = useViewerStore(s => s.workspaceMode === 'model');
   const sheets = pane?.kind === 'sheets';
-  const command = useViewerStore(s => !!s.session?.activeCommandId);
+  // Level drawings are a Model inspector target, just like Levels. The dock
+  // owns their width, close and switch behaviour. Never open a second panel.
+  const inspecting = useViewerStore(s => s.sidebarActivePanel === 'model' && s.sidebarMode === 'expanded'
+    && !s.session?.activeCommandId && !s.storeyManagerOpen);
   useLayoutEffect(() => {
-    if (sheets && (!modeling || command)) closeEngineeringPane();
-  }, [sheets, modeling, command]);
-  const showing = (reviewing && modeling) || !!pane;
+    if (sheets && (!modeling || !inspecting)) closeEngineeringPane();
+  }, [sheets, modeling, inspecting]);
+  const showing = (reviewing && modeling) || (!!pane && !sheets);
   useLayoutEffect(() => { if (reviewing && !modeling) closeWallReview(); }, [reviewing, modeling]);
   useLayoutEffect(() => {
     // Replace the previous inspector. The activity rail remains available, so
@@ -41,9 +43,7 @@ export function EngineeringWorkspace({ children }: { children: ReactNode }) {
     <div data-model-surface className="relative flex min-w-0 flex-1 group-has-[[data-engineering-preview]]/engineering:invisible">
       {children}
     </div>
-    {pane && <Suspense fallback={null}>
-      {pane.kind === 'sheets' && modeling && <SheetPane key={pane.mode === 'edit' ? pane.id : pane.mode}
-        mode={pane.mode} editId={pane.mode === 'edit' ? pane.id : undefined} />}
+    {pane && !sheets && <Suspense fallback={null}>
       {pane.kind === 'project' && <ProjectPane load={pane.load} onClose={closeEngineeringPane} />}
       {pane.kind === 'analytical' && <AnalyticalPane onClose={closeEngineeringPane} />}
       {pane.kind === 'cfd' && <ShellPane onClose={closeEngineeringPane} />}
