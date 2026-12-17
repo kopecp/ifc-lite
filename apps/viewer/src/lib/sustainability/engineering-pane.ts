@@ -6,6 +6,7 @@ import type { Loader } from '@/lib/working-project/project';
 import { closeWallReview } from './wall-review-workspace';
 
 type Pane = { kind: 'cfd' | 'analytical' } | { kind: 'project'; load: Loader }
+  | { kind: 'sheets'; mode: 'add' | 'browse' } | { kind: 'sheets'; mode: 'edit'; id: string }
   | { kind: 'guide'; topic: 'cfd' | 'sustainability' };
 
 /** View state only. The project, IFC edits and wall drafts have their own owners. */

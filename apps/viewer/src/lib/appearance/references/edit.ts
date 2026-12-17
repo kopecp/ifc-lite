@@ -33,7 +33,7 @@ export function referenceEditSettings(record: RegisteredAppearanceReference): Ap
 
 /** A snapshot is an ordinary source with its own lease. It does not resurrect a
  * removed PDF or bind a committed drawing to that document's current page. */
-export function restoreReferenceSource(record: RegisteredAppearanceReference): AppearanceSourceOption {
+export function restoreReferenceSource(record: RegisteredAppearanceReference, draftId?: string): AppearanceSourceOption {
   const recipe = record.calibration;
   if (!recipe) throw new Error('The drawing has no calibration recipe.');
   const asset = appearanceAssets.get(record.assetId);
@@ -42,7 +42,7 @@ export function restoreReferenceSource(record: RegisteredAppearanceReference): A
     throw new Error('The registered calibration does not match its original image dimensions.');
   }
   const state = useViewerStore.getState();
-  const id = `reference:${record.id}:${record.assetId}`;
+  const id = draftId ?? `reference:${record.id}:${record.assetId}`;
   const previous = state.appearanceSources.find(source => source.id === id);
   const name = state.appearanceSources.find(source => source.id === record.sourceId)?.name ?? 'Registered drawing';
   const thumbnailUrl = previous?.thumbnailUrl ?? URL.createObjectURL(new Blob([appearanceAssets.encoded(asset.id)], { type: asset.mimeType }));

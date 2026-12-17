@@ -13,7 +13,7 @@ import { referenceRasterCalibration } from './raster-calibration';
 import { appearanceMapping } from './settings';
 import { captureReferencePdfLineage } from './references/pdf-lineage';
 import type { AppearanceDraftSettings, AppearanceSourceOption } from './draft-types';
-import type { RegisteredAppearanceReference } from './references/types';
+import { ownReferenceStorey, type ReferenceStorey, type RegisteredAppearanceReference } from './references/types';
 import type { AppearanceAssetOwner } from './assets';
 export class ReferenceAppearanceError extends Error {
   constructor(readonly translationKey: TranslationKey) {
@@ -29,6 +29,7 @@ export async function prepareNativeAppearanceReference(
   editing: RegisteredAppearanceReference | null,
   owner: AppearanceAssetOwner,
   signal: AbortSignal,
+  storey?: ReferenceStorey | null,
 ) {
   if (useViewerStore.getState().collabRoomId) throw new ReferenceAppearanceError('appearance.reference.leaveRoom');
   if (!source.calibration) throw new ReferenceAppearanceError('appearance.reference.calibrate');
@@ -45,9 +46,15 @@ export async function prepareNativeAppearanceReference(
   signal.throwIfAborted();
   if (result.rasterCorners.length !== 4) throw new ReferenceAppearanceError('appearance.reference.incompleteCorners');
   const [a, b, c, d] = result.rasterCorners;
+  // Editors without a storey picker preserve a prior assignment only while
+  // the calibrated sheet remains on that same horizontal plane.
+  const assignment = storey === undefined && editing && result.rasterCorners.every((point, index) =>
+    Math.abs(point[2] - editing.cornersIfcWorld[index][2]) <= 0.001) ? editing.storey : storey;
   const record: RegisteredAppearanceReference = {
     id: editing?.id ?? crypto.randomUUID(),
-    sourceId: source.id,
+    // The level inspector edits a private working image. Only the original
+    // source belongs in a persisted registration, never that temporary lease.
+    sourceId: storey && editing && source.assetId === editing.assetId ? editing.sourceId : source.id,
     assetId: source.assetId ?? source.id,
     cornersIfcWorld: [a, b, c, d],
     frameKey,
@@ -55,6 +62,7 @@ export async function prepareNativeAppearanceReference(
     locked: false,
     opacity: editing?.opacity ?? 1,
     calibration,
+    ...(assignment && settings.plane === 'xy' ? { storey: ownReferenceStorey(assignment) } : {}),
     pdf: captureReferencePdfLineage(source, calibration),
   };
   const corners = referenceRenderCorners(record, useViewerStore.getState());
@@ -71,7 +79,7 @@ export function assertReferencePlacementCurrent(prepared: Pick<NativeAppearanceR
   if (
     state.collabRoomId ||
     placementFrameKey(state) !== prepared.record.frameKey ||
-    state.appearanceSources.find((item) => item.id === prepared.record.sourceId) !== prepared.source
+    state.appearanceSources.find((item) => item.id === prepared.source.id) !== prepared.source
   )
     throw new ReferenceAppearanceError('appearance.reference.sourceChanged');
 }

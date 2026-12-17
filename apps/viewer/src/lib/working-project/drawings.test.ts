@@ -74,6 +74,43 @@ test('working project drawings round-trip original image, calibrated placement a
   assert.equal(exportDraft(restored)?.state.walls[0].layers?.[0].conductivity, 0.72);
   assert.equal(useViewerStore.getState().models.size, 0, 'restoring drawings never creates IFC elements or loads models');
 });
+test('sheet storeys survive undo, redo, portable drawing storage and a remapped IFC session', async () => {
+  const { saveDrawings, restoreDrawings } = await import('./drawings');
+  const { seedModelingSession, MODEL_ID, UPPER_STOREY } = await import('@/test/modeling-session-fixture');
+  await seedModelingSession();
+  const io = storage(), ref = await reference(), state = useViewerStore.getState();
+  const assigned = { modelId: MODEL_ID, storeyId: UPPER_STOREY, globalId: '2hQBAVPOr5VxhS3Jl0O47i' };
+  state.addAppearanceReference(ref);
+  state.replaceAppearanceReference(ref.id, { ...ref, storey: assigned });
+  const current = () => useViewerStore.getState().appearanceReferences.get(ref.id);
+  state.replayAppearanceReference('undo');
+  assert.equal(current()?.storey, undefined);
+  state.replayAppearanceReference('redo');
+  assert.deepEqual(current()?.storey, assigned);
+  const saved = JSON.parse(JSON.stringify(await saveDrawings(io.put)));
+  reset();
+  await seedModelingSession();
+  const loaded = useViewerStore.getState().models.get(MODEL_ID)!;
+  useViewerStore.setState(fixtureModels({ ...loaded, id: 'reopened' }));
+  await restoreDrawings(saved, io.get);
+  assert.deepEqual(current()?.storey, { ...assigned, modelId: 'reopened' });
+  assert.deepEqual(current()?.cornersIfcWorld, ref.cornersIfcWorld);
+});
+
+test('a change of scale warns on save and leaves the old session draft for undo', async () => {
+  const { saveDrawings } = await import('./drawings');
+  const { saveDraft, exportDraft, initialReviewSettings } = await import('@/lib/sustainability/review-drafts');
+  const original = await reference(), io = storage(), state = useViewerStore.getState();
+  state.addAppearanceReference(original);
+  saveDraft(original, { walls: [], selected: [] }, initialReviewSettings);
+  state.replaceAppearanceReference(original.id, { ...original,
+    cornersIfcWorld: [[10, 20, 3], [50, 20, 3], [50, 0, 3], [10, 0, 3]] });
+  const saved = JSON.parse(JSON.stringify(await saveDrawings(io.put)));
+  assert.match(saved.warnings[0], /wall review was omitted/);
+  assert.equal(saved.drawings[0].draft, undefined);
+  state.replayAppearanceReference('undo');
+  assert.ok(exportDraft(useViewerStore.getState().appearanceReferences.get(original.id)!));
+});
 test('working project drawings retain actual PDF originals and reopen text after a session reset', async t => {
   const { saveDrawings, restoreDrawings } = await import('./drawings');
   const { item, source, worker, bytes } = await pdfFixture();

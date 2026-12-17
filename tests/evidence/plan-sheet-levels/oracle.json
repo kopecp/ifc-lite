@@ -1,0 +1,7 @@
+{
+  "issue": 7955,
+  "key": "apps/viewer/src/lib/sustainability/sheet-levels.ts",
+  "why": "A drawing attached to a placed IFC must use its floor elevation in the shared world frame.",
+  "mutation": "tests/evidence/plan-sheet-levels/registration.oracle.patch",
+  "test": "apps/viewer/src/lib/sustainability/sheet-levels.test.ts"
+}

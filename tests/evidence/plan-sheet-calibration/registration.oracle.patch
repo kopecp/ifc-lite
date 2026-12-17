@@ -1,0 +1,9 @@
+--- a/apps/viewer/src/lib/sustainability/sheet-calibration.ts
++++ b/apps/viewer/src/lib/sustainability/sheet-calibration.ts
+@@ -24,5 +24,5 @@
+   const v = [bottom[0] - origin[0], bottom[1] - origin[1]];
+   const delta = (i: number) => u[i] * (b[0] - a[0]) + v[i] * (b[1] - a[1]);
+-  const anchor = (i: number) => origin[i] + u[i] * a[0] + v[i] * b[1];
++  const anchor = (i: number) => origin[i] + u[i] * a[0] + v[i] * a[1];
+   const distance = Math.hypot(delta(0), delta(1));
+   if (!Number.isFinite(distance) || distance < 1e-8) return null;

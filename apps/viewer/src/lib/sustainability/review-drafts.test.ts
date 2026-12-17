@@ -33,3 +33,15 @@ test('review project import rejects nonfinite geometry, excessive walls, inconsi
   assert.throws(() => importDraft(ref, { ...draft, state: { walls: Array(201).fill(wall), selected: [] } }), /Too many/);
   assert.throws(() => importDraft(ref, { ...draft, state: { walls: [{ ...wall, layers: [{ name: 'Wrong', thickness: 0.5 }] }], selected: [] } }), /do not match/);
 });
+test('normalized axes follow a rigid move between floors while archives still require the exact quad', async () => {
+  const { saveDraft, exportDraft, initialReviewSettings, validateDraft, ChangedDrawingDraft } = await import('./review-drafts');
+  const wall = { id: 'w', a: [0.1, 0.2] as const, b: [0.5, 0.2] as const, include: true, score: 1, thickness: 0.2 };
+  saveDraft(ref, { walls: [wall], selected: ['w'] }, initialReviewSettings);
+  const moved: RegisteredAppearanceReference = { ...ref, cornersIfcWorld: [[7, 9, 3], [7, 29, 3], [17, 29, 3], [17, 9, 3]] };
+  const placed = exportDraft(moved);
+  assert.deepEqual(placed?.state.walls[0], wall);
+  assert.ok(validateDraft(moved, placed));
+  assert.throws(() => validateDraft(ref, placed), /calibration/);
+  assert.throws(() => exportDraft({ ...moved, cornersIfcWorld: [[7, 9, 3], [7, 29, 3], [-3, 29, 3], [-3, 9, 3]] }), ChangedDrawingDraft);
+  assert.deepEqual(exportDraft(ref)?.state.selected, ['w']);
+});

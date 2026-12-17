@@ -8,7 +8,8 @@ import { PdfAppearanceSource } from '@/lib/appearance/pdf/source-document';
 import { ownReference, MAX_REFERENCES, type RegisteredAppearanceReference } from '@/lib/appearance/references/types';
 import { referenceFrameStatus } from '@/lib/appearance/reference-runtime/frame';
 import { placementFrameKey } from '@/lib/model-placement/persistence';
-import { exportDraft, importDraft, validateDraft, clearDraft, type ReviewDraft } from '@/lib/sustainability/review-drafts';
+import { exportDraft, importDraft, validateDraft, clearDraft, draftRollback, ChangedDrawingDraft, type ReviewDraft } from '@/lib/sustainability/review-drafts';
+import { restoredSheetStoreys } from '@/lib/sustainability/sheet-levels';
 
 interface Drawing { reference: RegisteredAppearanceReference; image: string; pdf?: string; name: string; draft?: ReviewDraft }
 interface SavedDrawings { version: 1; drawings: Drawing[]; warnings: string[] }
@@ -33,7 +34,7 @@ function parse(data: unknown): SavedDrawings {
     const draft = row.draft === undefined ? undefined : validateDraft(reference, row.draft);
     return { reference, image: row.image, name: row.name, ...(row.pdf === undefined ? {} : { pdf: row.pdf }), ...(draft ? { draft } : {}) };
   });
-  if (!Array.isArray(v.warnings) || v.warnings.length > MAX_REFERENCES || v.warnings.some(w => typeof w !== 'string' || w.length > 500)) throw new Error('Invalid project drawing warnings.');
+  if (!Array.isArray(v.warnings) || v.warnings.length > 2 * MAX_REFERENCES || v.warnings.some(w => typeof w !== 'string' || w.length > 500)) throw new Error('Invalid project drawing warnings.');
   return { version: 1, drawings, warnings: v.warnings as string[] };
 }
 async function digest(blob: Blob): Promise<string> {
@@ -46,8 +47,16 @@ async function digest(blob: Blob): Promise<string> {
  * with an explicit warning; the already placed image remains in the project. */
 export async function saveDrawings(put: (blob: Blob) => Promise<string>): Promise<unknown> {
   const state = useViewerStore.getState(), snapshot = state.appearanceReferences;
-  const drafts = new Map([...snapshot.values()].map(reference => [reference.id, exportDraft(reference)]));
   const result: SavedDrawings = { version: 1, drawings: [], warnings: [] }, stored = new Set<string>();
+  const read = (reference: RegisteredAppearanceReference, warn = false) => {
+    try { return exportDraft(reference); }
+    catch (error) {
+      if (!(error instanceof ChangedDrawingDraft)) throw error;
+      if (warn) result.warnings.push('A wall review was omitted from the project. ' + error.message);
+      return undefined;
+    }
+  };
+  const drafts = new Map([...snapshot.values()].map(reference => [reference.id, read(reference, true)]));
   let bytes = 0;
   async function store(blob: Blob, expected: string) {
     if (stored.has(expected)) return;
@@ -72,7 +81,7 @@ export async function saveDrawings(put: (blob: Blob) => Promise<string>): Promis
     result.drawings.push(drawing);
   }
   if (useViewerStore.getState().appearanceReferences !== snapshot) throw new Error('Drawing references changed during project save. Save again.');
-  for (const reference of snapshot.values()) if (JSON.stringify(exportDraft(reference)) !== JSON.stringify(drafts.get(reference.id)))
+  for (const reference of snapshot.values()) if (JSON.stringify(read(reference)) !== JSON.stringify(drafts.get(reference.id)))
     throw new Error('Wall review changed during project save. Save again.');
   return result;
 }
@@ -84,7 +93,7 @@ export async function restoreDrawings(data: unknown, get: (hash: string) => Prom
   if (state.collabRoomId) throw new Error('Open the working project outside a collaboration room before restoring its drawings.');
   for (const item of saved.drawings) if (referenceFrameStatus(item.reference, state) !== 'ready') throw new Error('Project drawing coordinates do not match the loaded model frame.');
   const owner = { kind: 'draft' as const, id: 'project-drawings:' + crypto.randomUUID() }, documents: string[] = [];
-  const blobs = new Map<string, Blob>(), previousDrafts = new Map<string, ReviewDraft | undefined>();
+  const blobs = new Map<string, Blob>(), rollback: Array<() => void> = [];
   let total = 0, published = false;
   async function load(id: string): Promise<Blob> {
     const existing = blobs.get(id); if (existing) return existing;
@@ -120,10 +129,10 @@ export async function restoreDrawings(data: unknown, get: (hash: string) => Prom
     // Validate storage before publishing the reference set; roll it back if the
     // existing locked-registration guard rejects the import.
     for (const item of saved.drawings) {
-      previousDrafts.set(item.reference.id, exportDraft(item.reference));
+      rollback.push(draftRollback(item.reference));
       if (item.draft) importDraft(item.reference, item.draft); else clearDraft(item.reference);
     }
-    const references = saved.drawings.map(item => ({ ...item.reference, frameKey }));
+    const references = restoredSheetStoreys(live, saved.drawings.map(item => ({ ...item.reference, frameKey })));
     live.importAppearanceReferences(JSON.stringify({ version: 1, units: 'm', axes: 'engineering-z-up', frameKey, references }));
     published = true;
     // Source labels are image metadata only. PDF originals are held by the
@@ -135,8 +144,8 @@ export async function restoreDrawings(data: unknown, get: (hash: string) => Prom
         width: asset.width, height: asset.height });
     }
   } catch (error) {
-    if (!published) for (const item of saved.drawings) if (previousDrafts.has(item.reference.id)) {
-      try { const draft = previousDrafts.get(item.reference.id); if (draft) importDraft(item.reference, draft); else clearDraft(item.reference); }
+    if (!published) for (const restore of rollback) {
+      try { restore(); }
       catch (restoreError) { console.warn('[Working project] Could not restore the previous review draft', restoreError); }
     }
     throw error;

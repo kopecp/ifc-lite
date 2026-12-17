@@ -1,0 +1,7 @@
+{
+  "issue": 7955,
+  "key": "apps/viewer/src/lib/sustainability/sheet-calibration.ts",
+  "why": "Picking a new baseline on a rotated page must preserve the world position of the first landmark.",
+  "mutation": "tests/evidence/plan-sheet-calibration/registration.oracle.patch",
+  "test": "apps/viewer/src/lib/sustainability/sheet-calibration.test.ts"
+}

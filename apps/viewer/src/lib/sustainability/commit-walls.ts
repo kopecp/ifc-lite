@@ -18,6 +18,7 @@ import type { DetectedWall } from './detect-walls';
 import type { WallLayer } from './review-geometry';
 import { writeMaterialLayersInDraft } from '@/lib/authoring/material-layers';
 import { PropertyValueType } from '@ifc-lite/data';
+import { resolveSheetLevel, sheetLevels } from './sheet-levels';
 
 export const MAX_DETECTED_WALLS = 200;
 export interface WallTarget {
@@ -56,6 +57,9 @@ export function resolveWallTarget(referenceId: string): WallTarget {
   if (s.modelPlacement.preview) throw new Error('Finish repositioning the model before reviewing walls.');
   const reference = s.appearanceReferences.get(referenceId);
   if (!reference) throw new Error('Choose a registered drawing reference.');
+  if (reference.storey && resolveSheetLevel(reference, sheetLevels(s, session.modelId))?.storeyId !== session.storeyId) {
+    throw new Error('Choose the model and floor assigned to this drawing, or reassign it before reviewing walls.');
+  }
   const rendered = referenceRenderCorners(reference, s);
   if (!rendered) throw new Error('The drawing reference belongs to a different coordinate frame.');
   const plane = buildStoreyWorkplane(s, session.modelId, session.storeyId, 0);

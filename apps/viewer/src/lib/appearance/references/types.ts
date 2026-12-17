@@ -6,6 +6,13 @@ import type { PlaneCalibrationRequest } from '../plane-calibration.js';
 import { ownCalibrationRecipe } from './calibration-recipe.js';
 
 export type ReferencePoint = readonly [number, number, number];
+/** The express ID is local to the IFC, never a renderer/federation ID.
+ * The IFC GlobalId survives export and STEP renumbering when present. */
+export interface ReferenceStorey {
+  readonly modelId: string;
+  readonly storeyId: number;
+  readonly globalId?: string;
+}
 export interface RegisteredAppearanceReference {
   readonly id: string;
   /** Source lineage; changing that source never repaints this committed reference. */
@@ -21,6 +28,8 @@ export interface RegisteredAppearanceReference {
   /** Frozen calibration recipe for explicit editing, independent of PDF bytes. */
   readonly calibration?: PlaneCalibrationRequest;
   readonly pdf?: ReferencePdfLineage;
+  /** Optional assignment. Geometry always comes from the registered corners. */
+  readonly storey?: ReferenceStorey;
 }
 export interface ReferenceCommand {
   readonly id: string;
@@ -33,6 +42,17 @@ export const MAX_REFERENCE_HISTORY = 100;
 
 function shortString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 4096;
+}
+
+/** Strip transient picker labels and native placement settings from snapshots. */
+export function ownReferenceStorey(value: unknown): ReferenceStorey {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid drawing storey.');
+  const { modelId, storeyId, globalId } = value as Record<string, unknown>;
+  if (!shortString(modelId) || typeof storeyId !== 'number' || !Number.isSafeInteger(storeyId) || storeyId <= 0
+    || (globalId !== undefined && (!shortString(globalId) || globalId.length > 255))) {
+    throw new Error('Invalid drawing storey.');
+  }
+  return Object.freeze({ modelId, storeyId, ...(globalId === undefined ? {} : { globalId }) });
 }
 /** Own all nested coordinates before publication; never retain caller-owned arrays. */
 export function ownReference(value: unknown): RegisteredAppearanceReference {
@@ -62,5 +82,6 @@ export function ownReference(value: unknown): RegisteredAppearanceReference {
     frameKey: v.frameKey, visible: v.visible, locked: v.locked, opacity: v.opacity,
     ...(calibration ? { calibration } : {}),
     ...(v.pdf === undefined ? {} : { pdf: ownReferencePdfLineage(v.pdf, calibration) }),
+    ...(v.storey === undefined ? {} : { storey: ownReferenceStorey(v.storey) }),
     cornersIfcWorld: Object.freeze(points) as RegisteredAppearanceReference['cornersIfcWorld'] });
 }

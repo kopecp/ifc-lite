@@ -1,0 +1,9 @@
+--- a/apps/viewer/src/lib/sustainability/sheet-levels.ts
++++ b/apps/viewer/src/lib/sustainability/sheet-levels.ts
+@@ -46,5 +46,5 @@
+     levels.push({ modelId, storeyId, globalId, name, label, elevation, settings: {
+       ...DEFAULT_APPEARANCE_SETTINGS, kind: 'planar', plane: 'xy', repeatS: false, repeatT: false,
+-      offsetU: anchor.x, offsetV: anchor.y, offsetW: elevation, rotationDegrees,
++      offsetU: anchor.x, offsetV: anchor.y, offsetW: anchor.z, rotationDegrees,
+     } });
+   }
