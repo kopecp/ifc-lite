@@ -13,7 +13,7 @@ import type { Fit } from '@/lib/rooms/plate-geometry';
 import { useTranslation } from '@/i18n';
 import { toScreen } from './PlanLayers';
 import { screenToLocal } from './plan-fit';
-import { planDeltaIfc, referenceUV, transformReference, type PlanReference } from './plan-reference-edit';
+import { planDeltaIfc, referenceUV, rotationHandle, transformReference, type PlanReference } from './plan-reference-edit';
 import { reviewProjection } from './plan-review-surface';
 
 interface Drag {
@@ -89,8 +89,7 @@ export function PlanReferenceEditLayer({ references, selectedId, plane, fit, siz
   const points = selected?.corners.map(p => toScreen(fit, [p.x, p.y]));
   const centre: Vec2 | null = points ? [points.reduce((sum, p) => sum + p[0], 0) / 4, points.reduce((sum, p) => sum + p[1], 0) / 4] : null;
   const edge: Vec2 | null = points ? [(points[0][0] + points[1][0]) / 2, (points[0][1] + points[1][1]) / 2] : null;
-  const distance = edge && centre ? Math.hypot(edge[0] - centre[0], edge[1] - centre[1]) || 1 : 1;
-  const rotate: Vec2 | null = edge && centre ? [edge[0] + (edge[0] - centre[0]) * 30 / distance, edge[1] + (edge[1] - centre[1]) * 30 / distance] : null;
+  const rotate = edge && centre ? rotationHandle(centre, edge, size) : null;
   return <g ref={group} data-plan-layer="reference-edit" tabIndex={-1}
     onPointerMove={move} onPointerUp={e => {
       if (!drag.current) return;

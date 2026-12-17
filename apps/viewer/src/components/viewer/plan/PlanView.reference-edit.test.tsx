@@ -17,6 +17,17 @@ import { ownReference } from '@/lib/appearance/references/types';
 import '@/lib/commands/modeling/builtin';
 import { PlanView } from './PlanView';
 
+it('keeps the rotation grip inside the fitted viewport without changing its direction', async () => {
+  const { rotationHandle } = await import('./plan-reference-edit');
+  const size = { width: 900, height: 900 };
+  // A portrait scan fills the viewport except for 27 px on either side.
+  assert.deepEqual(rotationHandle([450, 450], [450, 27], size), [450, 18]);
+  assert.deepEqual(rotationHandle([450, 450], [870, 450], size), [882, 450]);
+  assert.deepEqual(rotationHandle([450, 450], [450, 100], size), [450, 70]);
+  const [x, y] = rotationHandle([450, 450], [1000, 1000], size);
+  assert.ok(Math.abs(x - y) < 1e-8 && x <= 883 && x >= 881);
+});
+
 afterEach(async () => {
   cleanup();
   const { useSheetWorkspace } = await import('@/lib/sustainability/sheet-workspace');

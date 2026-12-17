@@ -14,6 +14,22 @@ export interface PlanReference {
   corners: readonly { x: number; y: number }[];
 }
 
+/** Place the knob on the same ray as the top of the sheet. When fitting a
+ * tall page, the Plan margin can be narrower than the normal 30 px stem. */
+export function rotationHandle(centre: Vec2, edge: Vec2, size: { width: number; height: number }): Vec2 {
+  const x = edge[0] - centre[0], y = edge[1] - centre[1];
+  const distance = Math.hypot(x, y);
+  if (!distance) return edge;
+  const dx = x / distance, dy = y / distance;
+  const inset = 18; // 12 px radius, stroke and clearance from the toolbar
+  const toLimit = (at: number, direction: number, extent: number) =>
+    direction === 0 ? Infinity : ((direction > 0 ? extent - inset : inset) - at) / direction;
+  const available = Math.min(toLimit(centre[0], dx, size.width), toLimit(centre[1], dy, size.height));
+  // Avoid overlapping the move grip if the page centre is itself near the edge.
+  const reach = Math.min(distance + 30, Math.max(34, available));
+  return [centre[0] + dx * reach, centre[1] + dy * reach];
+}
+
 /** Last painted visible page wins; geometry/axis picking runs before this. */
 export function pickPlanReference(references: readonly PlanReference[], point: Vec2): string | null {
   for (let index = references.length - 1; index >= 0; index--) {
