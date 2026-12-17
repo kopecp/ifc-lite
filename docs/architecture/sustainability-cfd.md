@@ -4,7 +4,8 @@
 rzutu do kontroli wyników. Obie zakładki używają zwykłego viewera. Pliki IFC
 otwiera `useIfcLoader.loadFile(file, target)`, również podczas odtwarzania
 projektu. IFC Lite odpowiada za odczyt i geometrię IFC. Podglądy w głównym obszarze pracy nie
-modyfikują źródeł. Nowe operacje nie wymagają czatu ani zmian w MCP.
+modyfikują źródeł. Obecne operacje działają bez czatu. [Plan dalszych prac](#5-plan-dalszych-prac)
+obejmuje kontrolę modelu, automatyzację przez MCP, Python i wydajność.
 
 ## 1. Układ odniesienia i modelowanie
 
@@ -137,3 +138,266 @@ Włącz `IFC_LITE_AI_E2E=1` i `IFC_LITE_ANALYSIS_E2E=1` przy uruchomionych usłu
 Testy w przeglądarce wymagające diagnostyki ze źródeł uruchamiaj przez
 `PLAYWRIGHT_PORT=5173` na serwerze deweloperskim. Do testu CFD na innym modelu podaj ścieżkę w `IFC_LITE_CFD_FIXTURE`. Test z własnym skanem opisano
 w [instrukcji D-FINE](../../tools/sustainability/PLAN_AI.md).
+
+## 5. Plan dalszych prac
+
+Stan rozpoznania z 17 grudnia 2026 r. Poniższe zadania są do wdrożenia.
+Pierwszy scenariusz odbioru to prośba do agenta „Sprawdź otwarty model przed
+analizą energii, pokaż podejrzane elementy i zaproponuj wyłączenia”.
+Ten sam raport ma być dostępny bez czatu. Praca na jednym komputerze ma
+działać bez konta w usłudze tunelowej i bez udostępniania projektu.
+
+| Kolejność | Zadanie dla kolejnego agenta | Zależność |
+| --- | --- | --- |
+| P0.1 | Udostępnić istniejący MCP w paczce Windows i sprawdzić odczyt karty | Samodzielne |
+| P0.2 | Dodać kontrolę danych i jawny zakres analizy w UI oraz MCP | UI można zacząć równolegle z P0.1 |
+| P0.3 | Uruchamiać skrypty CPython napisane przez agenta na aktualnych danych | P0.1, wspólne identyfikatory i raport z P0.2 |
+| P1 | Odciążyć interfejs, ujednolicić geometrię i porównać wyniki energetyczne | Pomiar od razu, porównania na zakresie z P0.2 |
+| P2 | Sprawdzić konstrukcję, zapis wyników do folderu i prywatny HTTPS | Niezależne próby po lokalnym odbiorze, każda osobno |
+
+### P0.1. Agent w otwartej karcie
+
+Wykorzystać [MCP IFC Lite](../guide/mcp.md), [operacje viewera](../guide/viewer-operations.md)
+i [plan automatyzacji](viewer-automation-plan.md). W sprawdzonej paczce Windows
+[program startowy](../../scripts/windows-run.py) uruchamia viewer i analizy.
+Brakuje gotowego CLI MCP i środowiska Node. Przygotować opcjonalny lokalny
+pakiet ze zgodnymi wersjami, diagnostyką i konfiguracją klienta. Klient MCP
+uruchamia proces przez stdio. Zwykłe otwarcie programu pozostaje bez zmian.
+
+Przykład parametrów dla klienta po zbudowaniu repozytorium, z katalogu głównego.
+Adres ma odpowiadać rzeczywistemu adresowi karty. Jako katalog wymiany wybrać
+pusty folder przeznaczony dla konkretnego projektu.
+
+```powershell
+node packages/mcp/dist/cli.js --bridge --read-only --bridge-viewer-url http://127.0.0.1:5173 --allow "C:\IFC\Wymiana"
+```
+
+1. Agent wywołuje `bridge_status`. Użytkownik potwierdza jednorazowe parowanie
+   w **Sources → Local agent** w odpowiedniej karcie. Pokazać stan, zakres
+   dostępu, możliwość rozłączenia i informację o danych zwracanych agentowi.
+   Lokalny transport nie wyklucza przekazania wyników dostawcy modelu językowego.
+2. Odczytać `tab_model_list`, jawnie wybrać `model_id`, sprawdzić `tab_query_entities`
+   ze stronicowaniem. Dla dużych zbiorów agregować w karcie. Przez
+   `tab_viewer_operation_inspect` działa już [`script.analyze`](../../apps/viewer/src/lib/agent-tools/operations/coordination-script-session.ts)
+   z uprawnieniem do zapytań. Agent może więc tworzyć nowe kontrole bez osobnego
+   przycisku dla każdej reguły. Przykładowe wyrażenie do sprawdzenia liczby
+   belek to `bim.query.byType('IfcBeam').length`. Obecny `tab_model_audit`
+   sprawdza tylko braki `GlobalId` i `Name`.
+3. W sesji dopuszczającej zmiany, po zgodzie w karcie, wykorzystać
+   `tab_viewer_operation_execute` i operacje `script.create`, `script.replace`,
+   `script.save`, [`script.execute`](../../apps/viewer/src/lib/agent-tools/operations/coordination-script-run.ts)
+   dla JS/TS. Sprawdzać oddzielnie rewizję modelu i edytora. Nie nadpisywać
+   szkicu. Samodzielny `script_run` wykonuje JavaScript w QuickJS na modelu
+   serwera. `script_run_mutate` nie zapewnia atomowego wycofania po błędzie.
+
+**Sprawdzone lokalnie na MCP 0.40.0.** Zewnętrzny Python po stdio odczytał
+przez most w trybie odczytu 142 balustrady, 44 grupy i 201 przestrzeni
+z otwartego Snowdon Towers Sample Architectural. Wynik skryptu w karcie był
+identyczny. W Structural zapytanie w karcie i osobny klient Python z
+`script_run` na pliku zwróciły 917 belek, 54 słupy i 108 płyt, zgodnie ze STEP.
+Przy odbiorze paczki powtórzyć test bez środowiska deweloperskiego, także
+z niezapisaną zmianą, dwoma modelami o tych samych numerach encji, odmową
+edycji, rozłączeniem i otwarciem innego modelu.
+
+### P0.2. Kontrola przed analizą
+
+- Najpierw odczytać metadane. Łączyć klasę IFC, `PredefinedType`, `ObjectType`,
+  `Name`, definicję typu, właściwości wystąpienia i typu, materiały oraz
+  [przynależność do grup](../../packages/parser/src/on-demand-relationships.ts).
+  Wzorce PL/EN, np. „balustr”, „poręcz”, „railing”, „handrail”, mają być
+  edytowalne. Zwracać dopasowane pole, wartość, regułę, poziom pewności i skutek
+  dla danej analizy. Brak `LoadBearing` oznacza nieznaną nośność.
+- Jeden wynik na element ze wszystkimi powodami. Powiązać go z modelem,
+  lokalnym `expressId`, dostępnym `GlobalId`, rewizją, kondygnacją i położeniem.
+  Oddzielić przypadki wymagające decyzji od błędów blokujących poprawny eksport.
+  Po zgodzie użyć `selection.replace` lub `visibility.isolate` do pokazania
+  trafień. Przywracać poprzedni widok. Ukrycie nie zmienia zakresu obliczeń.
+- Decyzje „zachowaj / wyłącz z tej analizy / sprawdź później” stosować także
+  grupowo. Zachować źródłowy IFC. Zapisać w projekcie profil analizy, wersję
+  reguł i wyjątki. Po zmianie źródła, położenia lub edycji sprawdzić powiązania
+  ponownie. UI, MCP, obliczenia i eksport korzystają z tej samej zatwierdzonej
+  listy. Porównać liczbę i powierzchnię stref przed zmianą i po niej.
+- Dla energii sprawdzić podwójne przestrzenie, granice, luki, kolizje,
+  otwory i elementy rozdzielające. Balustrada może służyć do zacienienia.
+  Dla konstrukcji osobno zgłaszać brak danych o nośności, nieobsługiwaną
+  geometrię, swobodne końce i domniemane podpory. `IfcMember` może być nośny.
+
+**Próba odbiorowa na Snowdon Architectural.** Wzorzec w `Name` znalazł 142
+z 142 `IfcRailing` i grupę „Bandstand Balustrade” z pięcioma z nich.
+Nie liczyć ich podwójnie. Dodać kontrprzykłady z mylącą nazwą i pustym polem.
+Spośród 201 `IfcSpace` tylko 100 miało relacje `IfcRelSpaceBoundary`.
+Pozostałe 101 należało do grup „Gross Building” (14) i „Rentable” (87).
+W próbie eksportu do HBJSON trafiło 108 stref, w tym 90 z tych grup.
+Każda ze 136 kolidujących par zawierała co najmniej jedną taką strefę.
+Zaproponować oddzielny zakres powierzchni rozliczeniowych,
+powtórzyć kontrolę po wyborze i wykazać pominięcia na drodze IFC → HBJSON.
+Nazwy grup i te liczby dotyczą konkretnego pliku.
+
+### P0.3. Własne skrypty Python w sesji projektu
+
+**Wymagany wynik.** Agent pisze skrypt do nowego pytania, np. „znajdź strefy
+rozliczeniowe przecinające pomieszczenia, pogrupuj według piętra i pokaż
+źródła”. Użytkownik może obejrzeć kod, zapisać go i uruchomić ponownie.
+Dziś [klient Python](https://github.com/modelcontextprotocol/python-sdk/blob/main/docs/client/transports.md)
+może wywoływać narzędzia MCP. Wbudowanego wykonawcy CPython brakuje.
+[Serwis analiz](../../tools/sustainability/server.py) na porcie 8766 obsługuje
+tylko OCR, AI, energię i CFD. Zachować te ograniczenia.
+
+1. Rozszerzyć istniejący MCP i UI o lokalne zadanie z podglądem źródła,
+   wejść i uprawnień, uruchomieniem, statusem, anulowaniem i odbiorem wyniku.
+   Zgoda dotyczy skrótu kodu, danych, rewizji i uprawnień. Zmiana któregokolwiek
+   z nich wymaga ponownego potwierdzenia. Nazwy i opisy z IFC są danymi.
+2. Domyślnie przekazać tylko potrzebne kolumny i identyfikatory. Do obliczeń
+   geometrycznych przygotować migawkę bieżącej karty z niezapisanymi zmianami
+   i transformacją modelu. Wykorzystać producenta [`exports.modelStep`](../../apps/viewer/src/lib/agent-tools/operations/model-step.ts)
+   z właściwym schematem, `apply_mutations: true`, `include_geometry: true`,
+   `visible_only: false` i `section_mode: "whole"`.
+   Sprawdzić mapowanie ID po eksporcie oraz IFCZIP. Przy braku pełnego źródła
+   wyjaśnić ograniczenie. Duży model może przekroczyć [limit artefaktów](../../apps/viewer/src/lib/agent-tools/operations/artifacts.ts).
+   Przekazywać lokalnie strumień do procesu, agentowi tylko uchwyt i podsumowanie.
+3. Uruchamiać odrębny proces z przypiętymi zależnościami. Wykorzystać
+   [`ifclite_geom`](../../rust/python/README.md) z Rust przez PyO3 po sprawdzeniu
+   dostępności zgodnego pakietu na Windows. Najpierw `entity_data`, potem
+   `geometry_data_buffers` tylko dla wymaganych ID. Zbadać izolację na poziomie
+   systemu, np. [AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation).
+   Samo `venv`, osobny proces ani `--allow` nie zapewniają izolacji kodu.
+   Bez niej wyłączyć uruchamianie własnych skryptów. Zapewnić odczyt migawki,
+   prywatny katalog tymczasowy, brak sieci, sekretów i instalacji pakietów,
+   limity czasu, pamięci i wyniku oraz zakończenie całego drzewa procesów.
+4. Zwrócić raport, identyfikatory i ewentualne propozycje operacji. Po kontroli
+   aktualności i uprawnień pokazać różnice w karcie. Oddzielnie zatwierdzić
+   zmianę zakresu lub edycję IFC. Dla obsługiwanych edycji wykorzystać
+   `changeSets.import` i istniejący przegląd zmian. Wymagać możliwości cofnięcia.
+   Testować odrzucenie starej rewizji, odczytu poza zakresem i połączenia
+   sieciowego, przerwanie pętli oraz brak zmian po błędzie.
+
+### P1.1. Wspólna geometria i płynność pracy
+
+- **Jedno źródło danych.** Zachować ładowanie przez `useIfcLoader.loadFile`.
+  Dzielić identyfikatory, jednostki, transformacje, poziomy, osie, profile,
+  grubości, otwory i informacje o pochodzeniu. Liczyć w metrach, Z-up, f64
+  ze wspólnym lokalnym początkiem. Sprawdzić [ekstrudowane profile](../../rust/processing/src/analytic_export.rs)
+  i [wspólne ściany](../../rust/processing/src/spatial_topology.rs) w Rust.
+  Przekazać początek układu z eksportera zamiast ponownego wyznaczania go
+  w [adapterze podglądu](../../apps/viewer/src/lib/sustainability/analytical-frame.ts).
+  Osobno wyznaczać strefy i warunki brzegowe oraz pręty, płyty, węzły i podpory.
+- **Najpierw ograniczyć pracę.** [Pobieranie osi](../../apps/viewer/src/lib/sustainability/analytical-source.ts)
+  obciąża wątek UI przed wysłaniem zadania do Pythona.
+  [Ekstraktor](../../packages/create/src/in-store/extract-walls.ts) uwzględnia
+  m.in. `IfcRailing`, `IfcMember` i `IfcPlate`. Zastosować zatwierdzony zakres
+  przed odczytem BRep. [Obrys](../../packages/create/src/in-store/extract-walls-footprint.ts)
+  policzyć raz dla osi i grubości. Wykorzystać [Web Worker](../../apps/viewer/src/lib/workers/one-shot-worker.ts)
+  i [przekazanie źródła](../../apps/viewer/src/lib/overlay-parse/source-handoff.ts)
+  z postępem, anulowaniem i odrzuceniem nieaktualnego wyniku.
+- **Porównać obrysy.** Na tej samej próbce osi Snowdona, przy domykaniu
+  0,15 m i minimalnym polu 0,05 m², [TypeScript](../../packages/create/src/in-store/auto-space-detect.ts)
+  i [Rust/WASM](../../rust/wasm-bindings/src/api/space_plate.rs) wykryły po
+  188 obrysów, a [Shapely](../../tools/sustainability/axes.py) 151.
+  Po pominięciu balustrad Rust wykrył 178, Python 141. Porównać z ręcznie
+  sprawdzonym piętrem, uwzględnić szyby, otwory, pola, źródła krawędzi i
+  sąsiadów. Sama liczba obrysów nie przesądza o poprawności.
+- **Odbiór wydajności.** Na obu Snowdonach oddzielić wczytanie, przygotowanie
+  danych, kopiowanie, obliczenia, podgląd i zapis. Mierzyć też blokady interfejsu
+  i szczyt pamięci. Porównać bazę i zmianę na tych samych wejściach w świeżej
+  karcie według [zasad pomiaru](../../scripts/perf/README.md). Sprawdzić zgodność
+  wyników i reakcję na anulowanie. Dalszy kod przenosić do Rust po wskazaniu
+  kosztownego etapu i potwierdzeniu zysku w całym zadaniu.
+
+### P1.2. TopologicPy jako dodatkowa kontrola
+
+Zachować Honeybee do energii i kontrolę pojedynczych objętości z sekcji 3.
+[Homemaker](https://github.com/brunopostle/homemaker-addon#roadmap) generuje
+z uproszczonej geometrii zarówno dane konstrukcyjne IFC, jak i granice cieplne
+drugiego poziomu. [Zero Consulting na LinkedIn](https://es.linkedin.com/posts/zero-consulting_topologicpy-ifcopenshell-openbim-activity-7143231077824839680-DyJ-)
+opisuje prototyp takich granic w TopologicPy. [OSArch](https://community.osarch.org/thread/109)
+i [forum Ladybug](https://discourse.ladybug.tools/t/revit-room-boundaries-to-zones/7536)
+pokazują problemy z geometrią wejściową i odstępami po grubościach ścian.
+[TopologicPy MCP](https://github.com/Adventurous-Systems/topologicpy_MCP)
+dostarcza przykłady operacji na topologii. Do integracji z kartą wystarczy
+rozszerzać obecny MCP IFC Lite.
+
+1. Utrzymać [kontrolę kolizji](https://www.ladybug.tools/honeybee-core/docs/honeybee.model.html#honeybee.model.Model.check_room_volume_collisions)
+   przed parowaniem. [Podział ścian](https://www.ladybug.tools/honeybee-core/docs/honeybee.room.html#honeybee.room.Room.intersect_adjacency)
+   może usuwać otwory na przecięciach. Przetestować przypisywanie okien i drzwi
+   po podziale, a dla gotowego HBJSON zachowanie ich liczby i pól.
+   [Eksporter Rust](../../rust/export/src/adjacency.rs) dopuszcza odstęp
+   na grubość ściany. Sprawdzić, które pary przetrwają `overwrite=True`
+   w Honeybee, osobno raportować nieoczekiwane luki.
+2. W lokalnym procesie sprawdzić `CellComplex.ByCells` i `InternalFaces`
+   tylko dla podejrzanych grup. Całą grupę przesunąć o ten sam wektor.
+   Obecne `room.min` dla każdej bryły z osobna zniszczyłoby ich wzajemne
+   położenie. Porównać pola, objętości i powiązania komórek z `IfcSpace`.
+   Brak wyniku, rozcięcie lub dodatkowa komórka wymagają wyjaśnienia.
+3. Powtórzyć próbę dwóch brył 4 × 3 × 3 m. Dla pełnej ściany, przesunięcia
+   o 1 m wzdłuż ściany i wspólnego stropu obie biblioteki dały odpowiednio
+   9, 6 i 12 m². Przy szczelinie 0,2 m Honeybee nie zgłosiło błędu zamknięcia,
+   TopologicPy nie zbudowało kompleksu. Nakładanie o 0,2 m dało trzecią
+   komórkę 1,8 m³. To konflikt do zgłoszenia. Powtórzyć też dla szczeliny
+   1 mm przy jawnych tolerancjach, dużych współrzędnych i na fragmencie IFC.
+4. Plik topologii traktować jako opcjonalny wynik pochodny. W próbie BREP
+   i JSON na 0.9.40 geometria wróciła, ale z komórek nie odczytano `GlobalId`.
+   Przechowywać osobno mapę źródeł, wersję, transformację i tolerancje.
+   [Format TPY v2](https://topologicpy.readthedocs.io/en/latest/topologicpy.Topology.html#topologicpy.Topology.Topology.ExportToTPY)
+   opisuje nowsze API. Lokalna wersja nie ma `ExportToTPY`. Przed zmianą
+   zależności sprawdzić odtworzenie identyfikatorów i warunki dystrybucji.
+
+### P2. Osobne próby po odbiorze lokalnym
+
+**Konstrukcja.** Zachować [reguły Derive analytical](../../packages/create/src/in-store/structural-derive-types.ts).
+Na Snowdonie operacja **Derive and review** blokowała interfejs.
+Trwałego zawieszenia nie odtworzono.
+[Podgląd](../../apps/viewer/src/lib/actions/structural-derive-review.ts) buduje plan,
+wykonuje pełny zapis na kopii do obliczenia liczników i ponownie stosuje plan
+przy zatwierdzeniu. Próba objęła podgląd, bez **Apply**. Porównać z
+[`derive-structural --dry-run`](../../packages/cli/src/commands/derive-structural.ts).
+Sprawdzić tańsze liczenie rekordów lub próbę w tle, zachowując zgodność liczb,
+walidację rewizji, atomowy zapis i cofanie. W Structural zbadać pominięte
+486 z 917 belek, zwłaszcza wieloczęściowe reprezentacje. Raportować założenia
+o nośności i podporach oraz brak połączeń elementów powierzchniowych.
+[Przykład Wassima Jabiego](https://www.linkedin.com/posts/wassim_topologicpy-ifc-graph-activity-7397248657240051712-eOmG)
+uzasadnia próbę rozróżnienia styku i przenikania belki ze słupem.
+Sam styk geometryczny nie dowodzi połączenia nośnego. Model wymaga oceny konstruktora.
+
+**Folder projektu.** Po uruchomieniu Pythona umożliwić wybór plików wejściowych
+i zatwierdzenie zapisu skryptu lub raportu pod nową nazwą w katalogu wymiany.
+Zapis wykonuje program po sprawdzeniu ścieżki, także dowiązań i punktów
+ponownej analizy Windows. Chronić manifesty, `objects/`, `revisions/` i pliki
+źródłowe. Ogólny dostęp do systemu plików Windows pozostaje poza pierwszą wersją.
+
+**Udostępnianie.** Do oglądania przez człowieka użyć [pokoju przez VPN](../guide/local-vpn-collaboration.md)
+z rolą `viewer`. Dla zdalnego agenta przetestować prywatny Microsoft Dev Tunnel.
+[CLI wyklucza](../../packages/mcp/src/cli-args.ts) jednoczesne `--bridge`
+i `--transport http`. Sam HTTP na `127.0.0.1:8765` pracuje na modelach ładowanych
+przez `model_load`. Tunel do tego portu nie zapewni dostępu do otwartej karty.
+
+- Zaplanować oddzielną bramę Streamable HTTP na `127.0.0.1` z trasą `/mcp`.
+  Po zgodzie użytkownika brama odczytuje wybrane dane przez lokalny most
+  stdio lub pracuje na wskazanej migawce. Jedna sesja na użytkownika i projekt.
+  Udostępnić tylko jawnie wybrane zapytania i raporty. Wymusić to przy
+  wywołaniu na serwerze. Zablokować dowolne skrypty, ogólne wykonanie
+  operacji, ścieżki, eksporty, zmianę modelu i zapis. [`--read-only`](../../packages/mcp/src/auth/scope.ts)
+  nadal pozwala na eksport. Nie wystawiać viewera, WebSocketu mostu ani portu 8766.
+- Po przygotowaniu bramy zweryfikować [prywatny tunel](https://learn.microsoft.com/en-us/azure/developer/dev-tunnels/cli-commands).
+  Na Windows po `devtunnel user login` uruchomić `devtunnel host -p <port-bramy>`
+  tylko na czas sesji. Bez dostępu anonimowego. W osobnym terminalu
+  `devtunnel token <id> --scopes connect` daje token połączenia.
+  [Microsoft kończy TLS na wejściu do usługi](https://learn.microsoft.com/en-us/azure/developer/dev-tunnels/security).
+  Przekazywać jedynie niezbędne wyniki. Zakończenie sesji ma zatrzymać tunel.
+- Przykład przyszłej [konfiguracji Codex](https://developers.openai.com/codex/config-reference/).
+  `IFCLITE_TUNNEL_HEADER` zawiera `tunnel ` i token połączenia. Osobny
+  `IFCLITE_MCP_TOKEN` zawiera token bramy. Nie zapisywać sekretów w projekcie.
+
+```toml
+[mcp_servers.ifclite_review]
+url = "https://<adres-z-devtunnel>/mcp"
+bearer_token_env_var = "IFCLITE_MCP_TOKEN"
+env_http_headers = { "X-Tunnel-Authorization" = "IFCLITE_TUNNEL_HEADER" }
+```
+
+Sprawdzić oba nagłówki niezależnie, reguły [Host i Origin](../../packages/mcp/src/transport/http.ts),
+odrzucenie wywołań spoza listy, izolację dwóch projektów i utratę dostępu
+po rozłączeniu. Nie zakładać obsługi dodatkowego nagłówka w każdym kliencie.
+Dla klientów wymagających [OAuth MCP](https://modelcontextprotocol.io/specification/latest/basic/authorization)
+osobno sprawdzić wykrywanie serwera autoryzacji i odbiorcę tokenu.
+Dla ChatGPT alternatywą do oceny jest [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
+do tej samej ograniczonej bramy. Konfiguracja zdalna wymaga osobnego testu.
