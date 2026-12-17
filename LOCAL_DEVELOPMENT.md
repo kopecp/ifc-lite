@@ -1,6 +1,43 @@
 # IFC Lite na Windows
 
-## Uruchamianie
+## Paczka ZIP dla Windows x64
+
+1. Rozpakuj cały ZIP w krótkiej ścieżce z prawem zapisu, np. `C:\IFCLite`.
+   W katalogu głównym znajdziesz `WINDOWS-BUNDLE.json` i dwa pliki CMD.
+   Zwykłe **Download ZIP** z GitHuba zawiera same źródła i wymaga kompilacji.
+2. Dwukrotnie kliknij **SETUP_WINDOWS.cmd**. Za pierwszym razem potrzebujesz
+   internetu do pobrania narzędzia uv, Pythona 3.12 i bibliotek. Poczekaj na
+   komunikat **Setup complete**. Gotowy viewer działa bez Git, Node.js i pnpm.
+   Jeżeli chcesz dodać model AI, uruchom w tym folderze
+   `.\SETUP_WINDOWS.cmd -InstallAI`. Szczegóły wyboru GPU są poniżej.
+3. Dwukrotnie kliknij **START_WINDOWS.cmd**. Pozostaw okno konsoli otwarte.
+   Viewer powinien otworzyć się pod adresem [127.0.0.1:5173](http://127.0.0.1:5173/).
+   Użyj Chrome lub Edge z WebGPU. **Ctrl+C** w konsoli zatrzyma proces.
+
+Obliczenia CFD, energetyczne, OCR i opcjonalne AI wykonuje lokalny proces na
+komputerze osoby uruchamiającej obliczenia. Serwer analizy nasłuchuje na
+`127.0.0.1:8766`. Do uruchomienia paczki zamknij poprzednią instancję zajmującą
+te porty. Nie udostępniaj portu 8766 przez VPN. Sesje współpracy mają osobną
+[konfigurację](docs/guide/local-vpn-collaboration.md).
+
+Do przekazania innej osobie użyj oryginalnego ZIP-a. Po instalacji folder
+zawiera lokalne środowiska i może zawierać prywatne pliki. Aktualizację
+rozpakuj do nowego folderu i wykonaj ponownie instalację. Projekty przenoś
+funkcją **Working project**.
+
+### Budowanie paczki we własnym repozytorium
+
+Na skonfigurowanym komputerze deweloperskim zatwierdź zmiany w Git i uruchom
+poniższe polecenie w katalogu repozytorium. Skrypt buduje viewer i tworzy
+`dist/ifc-lite-windows-<rewizja>.zip` ze źródłami z bieżącego commita,
+wynikiem kompilacji i środowiskiem WASM. Sprawdza też integralność ZIP-a.
+Katalogi robocze, historia Git i pobrane wagi AI pozostają na komputerze.
+
+```powershell
+& .\.venv-sustainability\Scripts\python.exe scripts/package_windows.py
+```
+
+## Uruchamianie ze źródeł
 
 Na skonfigurowanym komputerze otwórz dwa okna PowerShell w katalogu repozytorium.
 W pierwszym uruchom lokalne obliczenia dla OCR, opcjonalnej AI, stref i CFD.
@@ -32,7 +69,7 @@ lokalny projekt poza pokojem. Nowe szkice, PDF-y i ich kalibracje pozostają lok
    edytowany model i widok **Split**, żeby mieć obok siebie rzut i 3D.
 2. W **Levels** ustaw nazwy, rzędne i wysokości kondygnacji. Wybierz aktywną
    kondygnację w trybie Model. Użyj **Place grids** do wstawienia osi i rozstawów.
-3. Wybierz **PDF on level**, plik i stronę. Na podglądzie wskaż dwa punkty o znanej
+3. Wybierz **PDF on level**, plik PDF i stronę albo obraz JPG lub PNG. Na podglądzie wskaż dwa punkty o znanej
    odległości, np. przecięcia osi na jednej linii. Podaj odległość w metrach.
    Punkt A domyślnie pokrywa się z początkiem kondygnacji, a kierunek A–B
    z jej osią X. Jeśli punkt A leży gdzie indziej, skoryguj współrzędne i obrót.
@@ -42,9 +79,10 @@ lokalny projekt poza pokojem. Nowe szkice, PDF-y i ich kalibracje pozostają lok
    kolejnej kondygnacji powtórz wybór strony i kalibrację. Rzut uwzględnia
    widoczne podkłady na tej samej rzędnej, także z innych modeli. Po zmianie
    rzędnej lub przesunięciu modelu trzeba ponownie dopasować podkład.
-5. Wybierz **Sustainability → Detect walls** albo **Sketch walls** w nagłówku
-   rzutu. Przy kilku podkładach sprawdź nazwę i stronę. Na rysunku widzisz
-   propozycje ścian z obrysami i osiami. Przejrzyj je przed zatwierdzeniem.
+5. **Sustainability → Detect walls** uruchamia analizę na rzucie **Plan**.
+   **Sketch walls** pozwala przejść od razu do rysowania. Przy kilku podkładach
+   sprawdź nazwę i stronę. Na rysunku widzisz obrysy i osie, a z boku narzędzia
+   do poprawiania ścian. Zmiana narzędzia pozostawia ten sam rzut.
 6. Dodaj brakujące ściany, płyty, dachy i otwory. **Make rooms** pozwala też
    utworzyć pomieszczenia z zamkniętych obrysów. W **Sustainability → Analytical
    model** zbudujesz podgląd również z samych osi ścian.
@@ -53,9 +91,9 @@ lokalny projekt poza pokojem. Nowe szkice, PDF-y i ich kalibracje pozostają lok
 
 | Czynność | Obsługa |
 | --- | --- |
-| Szkicowanie osi | **D**, ustaw **New wall (cm)** i klikaj kolejne punkty. **Enter** lub **Esc** kończy ciąg. **Shift** ogranicza kierunek, **Alt** chwilowo wyłącza przyciąganie. |
+| Szkicowanie osi | **D**, ustaw **New wall (cm)** i klikaj kolejne punkty. Przesuń kursor, wpisz długość w metrach, np. **2,35**, i naciśnij **Enter**. **W** zmienia szerokość w cm. **Esc** kończy ciąg i pozostawia otwarty rzut. **Shift** ogranicza kierunek, **Alt** chwilowo wyłącza przyciąganie. |
 | Korekta | **V**, przeciągnij oś lub jej koniec. **Ctrl** lub **Shift** z kliknięciem rozszerza wybór. Wpisz **Thickness (cm)** i zastosuj do zaznaczenia. **Delete** usuwa, **Ctrl+Z** i **Ctrl+Y** cofają i ponawiają. |
-| Pomiar i podział | **M** mierzy odległość dwóch punktów w skali podkładu. **S** dzieli przy wskazanym punkcie. **H** lub środkowy przycisk przesuwa widok, **Ctrl** z kółkiem zmienia skalę. |
+| Pomiar i podział | **M** mierzy odległość dwóch punktów w skali podkładu. **S** dzieli przy wskazanym punkcie. **H** lub środkowy przycisk przesuwa widok, kółko zmienia skalę. |
 | Łączenie | Zaznacz zgodne odcinki i wybierz **Merge segments**. Dwa równoległe lica o zbliżonych końcach połączysz przez **Merge faces**. Sprawdź **Merge tolerance (cm)** i końce przy otworach. |
 | Warstwy | Zaznacz **New / merged wall has layers** albo edytuj **Material layers**. Podaj nazwę, grubość w cm i opcjonalnie λ w W/(m·K). Suma grubości określa szerokość ściany. **Apply layers to selected** zastępuje układ warstw, **Make single wall** go usuwa. |
 | Zatwierdzanie | **Create selected** tworzy zaznaczone ściany. **Create included** tworzy wszystkie pozycje z ptaszkiem, domyślnie całą listę. Resztę możesz dalej edytować. W modelu **Ctrl+Z** cofa serię IFC. |
@@ -65,12 +103,23 @@ scanned text with local OCR**. **Show text locations** uwidacznia miejsca na
 rysunku. Wskaż opis z jawną grubością, np. „gr. 24 cm”, i sprawdź właściwą ścianę
 przed użyciem **Set selected to 24 cm**. Same liczby służą do kontroli wzrokowej.
 
-Podstawowy detektor szuka poziomych i pionowych pasm, par linii i kreskowanych
-rdzeni. Grubości zaokrągla do 1 cm. Sprawdź wykończenia, skosy, wymiary, okna
-i drzwi. Zawęź zakres grubości i długości w **Detection settings**. Limit wynosi
-200 propozycji. Dokładność zależy od kalibracji, rozdzielczości i kontrastu.
+Jeżeli wcześniej zapisany JPG lub PNG jest odwrócony w pionie, wstaw go ponownie.
+Nowa kalibracja zachowuje kierunek góra–dół. Położenie starych podkładów i utworzonych
+wcześniej ścian pozostaje bez zmian.
 
-**Lokalna AI** jest opcjonalna. W **Detection settings** zaznacz **Enhance
+W PDF program sprawdza oryginalną stronę. Dla geometrii CAD czyta grubości
+kresek i szuka par równoległych krawędzi, także ukośnych. Wykorzystuje obrót,
+przycięcie oraz skalę podkładu. Duże obrazy na stronie mieszanej analizuje
+dodatkowo jak skan. Dla JPG, PNG i skanów PDF szuka poziomych i pionowych pasm,
+par linii oraz kreskowania. Przejrzyj przeszklenia, schody i meble, które mogą
+zostać uznane za ściany. Sprawdź również przerwy przy otworach.
+
+**Detection settings → Run again** przelicza rzut z nowymi ustawieniami.
+Użyj tego po otwarciu starego projektu, jeśli widzisz poprzednie propozycje.
+Grubości są zaokrąglane do 1 cm. To krok edycji, a dokładność zależy od
+kalibracji i rozdzielczości. Limit wynosi 200 propozycji.
+
+**Lokalna AI** jest opcjonalna dla skanów i stron mieszanych. W **Detection settings** zaznacz **Enhance
 with local AI (D-FINE)**, wybierz **Analysis device** i kliknij **Run again**.
 Udane ponowne rozpoznanie zastępuje bieżący szkic. Wcześniej zapisz projekt.
 Po błędzie możesz wrócić przez **Resume saved review**.
@@ -136,12 +185,25 @@ pozostaje do potwierdzenia. Dotychczasowy eksport **Energy** oferuje również D
 ## Zewnętrzna powłoka CFD
 
 **CFD → External shell**. Zaznacz modele i ewentualnie **Use visible elements
-and class filters**. Suwak **Detail size (m)** dobiera bok komórki. **Gap closing
-radius (m)** określa skalę domykania szczelin. Zacznij od zera i większej komórki.
-Kliknij **Generate preview**. W **Show source edges** porównaj dziedzińce, przejścia,
-okna i połączenia budynków ze źródłem. Drobne prześwity mogą zniknąć.
+and class filters**. Suwak **Simplification tolerance (m)** określa tolerancję
+uproszczenia obrysu. **Gap tolerance (m)** reguluje szerokość domykanych szczelin.
+Zacznij od 0,05 m i 0,10 m. **Keep open courtyards** zachowuje otwarte dziedzińce.
+Kliknij **Generate preview**. Porównaj **Shell** i **Original** z tej samej kamery.
+**Show source edges** nakłada krawędzie modelu
+na podgląd w głównym obszarze pracy. **Change settings** przywraca ustawienia.
 
-Po kontroli krawędzi i orientacji pobierz **Export STL** oraz **Save geometry
+Generator korzysta z płaszczyzn geometrii źródłowej. Sprawdź zwłaszcza przejazdy
+i nakładające się budynki. Przestrzeń pomiędzy dolną i górną powierzchnią
+w danym punkcie rzutu jest wypełniana. Drobne prześwity mogą zniknąć.
+Przy ponad 2000 grupach płaszczyzn **Automatic area filter** pomija grupy
+o powierzchni rzutu poniżej 1 m². Odznacz go i w **Minimum projected area (m²)**
+wpisz np. **0,25**, żeby uwzględnić więcej szczegółów, albo **0**, żeby wyłączyć
+dodatkowy filtr. Nadal obowiązuje podstawowy próg równy kwadratowi tolerancji
+obrysu. Podgląd pokazuje użyty próg, ostrzeżenia o pominięciach i naprawach styków.
+Przy bardzo szczegółowych ustawieniach obliczenia mogą przekroczyć limit czasu.
+Porównaj szczególnie attyki, obiekty na dachu i wąskie występy elewacji.
+
+Po kontroli krawędzi, wierzchołków i orientacji pobierz **Export STL** oraz **Save geometry
 report**. Współrzędne STL to lokalne metry, Z do góry. Raport JSON przechowuje
 początek układu i parametry uproszczenia. Samoprzecięcia, siatkę objętościową
 i obliczenia sprawdź w narzędziu CFD. [Opis algorytmu i limitów](tools/sustainability/CFD.md).
