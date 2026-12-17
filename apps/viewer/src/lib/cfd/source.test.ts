@@ -10,6 +10,8 @@ import { useViewerStore } from '@/store';
 import { toGlobalIdFromModels } from '@/store/globalId';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture';
 import { emptyPlacementState } from '@/lib/model-placement/state';
+import { setOpfsAnalysisBacking } from '@/services/opfs-cache/opfs-analysis-backing';
+import { decodeOpfsCpuGeometry, encodeOpfsCpuGeometry } from '@/services/opfs-cache/opfs-cpu-geometry';
 import { collectCfdInput } from './source';
 
 const bounds = { min: { x: 0, y: 0, z: -1 }, max: { x: 2, y: 0, z: 0 } };
@@ -121,14 +123,63 @@ it('honours source selection, global hide and hidden models without leaking a se
   useViewerStore.setState({ ...fixtureModels(a, b), hiddenEntities: new Set([1001]) });
   const visible = await collectCfdInput(options, new AbortController().signal);
   assert.equal(visible.source.indices.length, 3);
+  assert.equal(visible.source.filterDetails, true);
+  assert.equal(visible.source.visibilityExcludedTriangles, 1);
   assert.deepEqual(visible.source.sources.map(source => source.triangles), [1, 0]);
-  const all = await collectCfdInput({ ...options, visibleOnly: false }, new AbortController().signal);
+  const all = await collectCfdInput({ ...options, visibleOnly: false, filterDetails: false }, new AbortController().signal);
   assert.equal(all.source.indices.length, 6);
+  assert.equal(all.source.visibilityExcludedTriangles, 0);
+  assert.equal(all.source.filterDetails, false);
   const onlyB = await collectCfdInput({ ...options, modelIds: ['b'], visibleOnly: false }, new AbortController().signal);
   assert.equal(onlyB.source.indices.length, 3);
   assert.deepEqual(onlyB.source.sources.map(source => source.id), ['b']);
   useViewerStore.setState({ ...fixtureModels(a, { ...b, visible: false }), hiddenEntities: new Set() });
-  assert.equal((await collectCfdInput(options, new AbortController().signal)).source.indices.length, 3);
+  const hidden = await collectCfdInput(options, new AbortController().signal);
+  assert.equal(hidden.source.indices.length, 3);
+  assert.equal(hidden.source.visibilityExcludedTriangles, 1);
+  assert.deepEqual(hidden.source.sources.map(source => source.id), ['a']);
+});
+
+it('#12980 restores the same visible CFD facade after OPFS reopen, with each remeshed occurrence included once', async () => {
+  const a = model('a', 1, 0, [0, 0, 0]), b = await facade('b', 1000);
+  const collect = () => collectCfdInput(options, new AbortController().signal);
+  useViewerStore.setState({ ...fixtureModels(a, b), hiddenEntities: new Set([1002]),
+    modelPlacement: { ...emptyPlacementState(), placements: new Map([
+      ['b', { translation: [10, 0, 0], rotation: { angle: 0, pivot: [0, 0, 0] }, locked: false }],
+    ]) } });
+  const cold = (await collect()).source;
+  const flat = (await facade('b', 0)).geometryResult.meshes;
+  const cpu = await encodeOpfsCpuGeometry(flat, b.geometryResult.coordinateInfo);
+  setOpfsAnalysisBacking(b.ifcDataStore, {
+    flatEvidence: flat, readMeshes: () => decodeOpfsCpuGeometry(cpu, flat.length),
+  });
+  const reopened = { ...b, geometryResult: { ...b.geometryResult, meshes: [] } };
+  useViewerStore.setState(fixtureModels(a, reopened));
+  const warm = (await collect()).source;
+  assert.deepEqual(warm.parts, cold.parts);
+  assert.deepEqual(warm.positions, cold.positions);
+  assert.equal(warm.visibilityExcludedTriangles, 1, 'hidden wall counted, opening cutter ignored');
+  assert.equal(warm.parts[1].hostElementId, warm.parts[2].elementId);
+  assert.equal(warm.positions[9], 10, 'the cached model is placed exactly once');
+  assert.equal(reopened.geometryResult.meshes.length, 0, 'analysis leaves the GPU snapshot untouched');
+
+  const replacement = { ...b.geometryResult.meshes[0], origin: [4, 0, 0] satisfies [number, number, number] };
+  useViewerStore.setState(fixtureModels(a, { ...b, geometryResult: { ...b.geometryResult, meshes: [replacement] } }));
+  const updated = (await collect()).source;
+  assert.equal(updated.parts.filter(p => p.ifcType === 'IfcWindow').length, 1);
+  assert.equal(updated.positions.at(-9), 14);
+});
+
+it('#12980 refuses a partial CFD export if a selected snapshot cannot supply its flat meshes', async () => {
+  const a = model('a', 1, 0, [0, 0, 0]), b = await facade('b', 1000);
+  const collect = () => collectCfdInput(options, new AbortController().signal);
+  useViewerStore.setState(fixtureModels(a, { ...b, geometryResult: { ...b.geometryResult, meshes: [] } }));
+  await assert.rejects(collect(), 'missing snapshot backing must not publish the other building alone');
+  setOpfsAnalysisBacking(b.ifcDataStore, {
+    flatEvidence: [{ expressId: 1 }, { expressId: 2 }],
+    readMeshes: async () => [a.geometryResult.meshes[0]],
+  });
+  await assert.rejects(collect(), 'a missing wall in the CPU snapshot must fail closed');
 });
 
 it('a source snapshot becomes stale when visibility changes and an aborted request collects nothing', async () => {

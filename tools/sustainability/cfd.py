@@ -12,6 +12,8 @@ from cfd_patches import through_caps
 from cfd_exterior import exterior, fit_panels, intersections, wrap
 from cfd_regularize import nonmanifold_vertices
 
+VALIDATION_WARNING = "The surface failed validation. Review open edges, contacts and intersections in the report."
+
 
 def decode(payload):
     """Versioned little-endian arrays avoid JSON expansion of large federations."""
@@ -153,7 +155,10 @@ def repaired(vertices, faces, gap):
 def build(payload):
     positions, indices, gap, origin, parts, seal = validated(payload)
     budget = Budget()
-    v, f, source = prepare(positions, indices, parts, gap, seal, budget)
+    filter_details = payload.get("filterDetails", True)
+    if type(filter_details) is not bool:
+        raise ValueError("filterDetails must be boolean.")
+    v, f, source = prepare(positions, indices, parts, gap, seal, budget, filter_details)
     if np.linalg.matrix_rank(v - v[0]) < 3:
         raise ValueError("The selected surfaces enclose no volume. Include the building sides, top and bottom.")
     warnings = []
@@ -188,15 +193,16 @@ def build(payload):
     if summary["collapsedAtStlPrecision"]:
         warnings.append(f"{summary['collapsedAtStlPrecision']} subdivision triangles collapsed to edges at STL precision and were removed before validation.")
     if source["excludedTriangles"]:
-        warnings.append("Architectural filtering omitted detail classes and small proxies. See excluded triangles.")
+        warnings.append("Detail filtering omitted some classes. Review excluded triangles or turn off the detail filter.")
     unmatched = source["linkedOpenings"] - source["sealedOpenings"]
     if unmatched:
         warnings.append(f"{unmatched} linked windows or doors could not be matched to a rim. Their meshes were retained.")
     if not summary["watertight"]:
-        warnings.append("The surface failed validation. Review open edges, contacts and intersections in the report.")
+        warnings.append(VALIDATION_WARNING)
     budget.check()
     summary.update({"units": "m", "axes": "IFC Z-up", "algorithm": "exterior-3d",
                     "inputTriangles": len(indices), "gapTolerance": gap, "sealOpenings": seal, "allowWrap": allow_wrap,
+                    "filterDetails": filter_details,
                     **source, "elapsedSeconds": round(time.monotonic() - budget.started, 3), "warnings": warnings})
     return {"version": 1, "positions": vertices.ravel().tolist(), "indices": faces.ravel().tolist(),
             "origin": origin, "diagnostics": summary}

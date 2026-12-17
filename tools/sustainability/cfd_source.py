@@ -6,7 +6,7 @@ import numpy as np
 from cfd_patches import FILLINGS, host_caps, boundary_caps
 
 EXCLUDED = ("IfcFurnishing", "IfcFurniture", "IfcFlow", "IfcDistribution", "IfcAnnotation",
-            "IfcFastener", "IfcRailing", "IfcTransport", "IfcStair", "IfcMember")
+            "IfcFastener", "IfcRailing", "IfcTransport", "IfcStair")
 
 
 class Budget:
@@ -35,13 +35,9 @@ def compact(vertices, faces):
     return vertices[used], remap.reshape(-1, 3)
 
 
-def prepare(vertices, faces, parts, gap, seal, budget):
+def prepare(vertices, faces, parts, gap, seal, budget, filter_details=True):
     selected = np.ones(len(faces), dtype=bool)
     by_element, links = defaultdict(list), defaultdict(set)
-    # A model assembled from proxies may have no architectural labels.
-    # Never discard such a facade just because the panels are small.
-    has_structure = any(p["triangleCount"] and p["ifcType"].startswith(
-        ("IfcWall", "IfcRoof", "IfcSlab", "IfcCurtainWall")) for p in parts)
     excluded = Counter()
     for part in parts:
         budget.check()
@@ -50,11 +46,9 @@ def prepare(vertices, faces, parts, gap, seal, budget):
             continue
         indices = slice(first, first + count)
         kind, eid = part["ifcType"], part.get("elementId")
-        skip = kind.startswith(EXCLUDED)
-        if has_structure and kind == "IfcBuildingElementProxy":
-            extent = np.ptp(vertices[faces[indices]].reshape(-1, 3), axis=0)
-            skip = extent.max() < 3 or min(extent[:2]) < .2 or np.prod(extent[:2]) < 1
-        if skip:
+        # A mullion or a thin proxy may be the only exterior at this location.
+        # A building elsewhere in the federation says nothing about this part.
+        if filter_details and kind.startswith(EXCLUDED):
             selected[indices] = False
             excluded[kind] += count
         elif eid is not None:

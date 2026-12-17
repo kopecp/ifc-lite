@@ -2,10 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { GEOM_CLASS_INSTANCED_TYPE } from '@ifc-lite/geometry/geometry-class';
+import type { GeometryResult } from '@ifc-lite/geometry';
 import { edgeSurvives, RelationshipType } from '@ifc-lite/data';
 import type { IfcDataStore } from '@ifc-lite/parser';
 import type { MutablePropertyView } from '@ifc-lite/mutations';
-import { useViewerStore, type ViewerState } from '@/store';
+import { useViewerStore, type FederatedModel, type ViewerState } from '@/store';
+import { toGlobalIdFromModels } from '@/store/globalId';
+import { getOpfsAnalysisBacking } from '@/services/opfs-cache/opfs-analysis-backing';
 import { resolveExportVisibility } from '@/store/exportVisibility';
 import { isMeshTypeVisible } from '@/store/typeVisibilityFilter';
 import { effectiveListTypeName } from '@/lib/lists/effective-provider-entities';
@@ -21,6 +24,37 @@ import type { CfdOptions, CfdSource } from './types';
 
 export interface CfdInput { source: CfdSource; current(state: ViewerState): boolean }
 const turn = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+/** Instant reopen uploads a snapshot directly to the renderer. The empty
+ * resident list still has nonzero totals, and released-buffer readback alone
+ * would return only the GPU instances, omitting walls, roofs and slabs. */
+async function flatGeometry(state: ViewerState, model: FederatedModel): Promise<GeometryResult> {
+  const geometry = model.geometryResult;
+  if (!geometry) throw new Error(t('cfd.noGeometry'));
+  const backing = model.ifcDataStore && getOpfsAnalysisBacking(model.ifcDataStore);
+  const resident = geometry.meshes;
+  if (model.geometryRestorePending || (!backing && !resident.length && geometry.totalTriangles > 0)) {
+    throw new Error(t('cfd.incompleteGeometry'));
+  }
+  if (!backing) return geometry;
+  const cached = await backing.readMeshes();
+  const restored = new Set(cached.map(mesh => mesh.expressId));
+  for (const row of backing.flatEvidence) {
+    if (!restored.has(row.expressId)) throw new Error(t('cfd.incompleteGeometry'));
+  }
+  if (!resident.length && geometry.totalTriangles > 0 && !cached.length) {
+    throw new Error(t('cfd.incompleteGeometry'));
+  }
+  // A remeshed occurrence supersedes all of its original material parts.
+  const edited = new Set(resident.map(mesh => mesh.expressId));
+  const meshes: GeometryResult['meshes'] = [];
+  for (const mesh of cached) {
+    const expressId = toGlobalIdFromModels(state.models, model.id, mesh.expressId);
+    if (!edited.has(expressId)) meshes.push(mesh.expressId === expressId ? mesh : { ...mesh, expressId });
+  }
+  for (const mesh of resident) meshes.push(mesh);
+  return { ...geometry, meshes };
+}
 
 /** Follow exactly two inverse relationships. A bare opening, two different
  * hosts or a host absent from the selected geometry never authorizes a patch. */
@@ -85,14 +119,15 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
   const checkpoint = () => { signal.throwIfAborted(); if (!current(useViewerStore.getState())) throw new Error(t('cfd.stale')); };
   const source: CfdSource = { version: 1, positions: [], indices: [], origin: [0, 0, 0],
     gapTolerance: options.gapTolerance, sealOpenings: options.sealOpenings, allowWrap: options.allowWrap,
-    parts: [], sources: [] };
+    filterDetails: options.filterDetails ?? true, parts: [], sources: [] };
+  let visibilityExcludedTriangles = 0;
   const retyped = retypedClasses(state);
   await withReleasedExportGeometry(async context => {
     for (const [id, model] of models) {
       checkpoint();
-      if (!model.geometryResult) throw new Error(t('cfd.noGeometry'));
-      if (options.visibleOnly && !model.visible) continue;
-      const geometry = withInstancedMeshes(model.geometryResult, { modelId: id, idOffset: model.idOffset,
+      const flat = await flatGeometry(state, model);
+      checkpoint();
+      const geometry = withInstancedMeshes(flat, { modelId: id, idOffset: model.idOffset,
         maxExpressId: model.maxExpressId, rendererModelIndex: modelIndices.assignedIndex(id) }, context);
       const visibility = options.visibleOnly ? resolveExportVisibility(state, id) : undefined;
       const view = state.mutationViews.get(id);
@@ -108,9 +143,12 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
         const type = local !== undefined && model.ifcDataStore ? effectiveListTypeName(model.ifcDataStore, view, local) : '';
         const ifcType = type && type !== 'Unknown' ? type : mesh.ifcType ?? 'Unknown';
         if (ifcType === 'IfcSpace' || ifcType === 'IfcOpeningElement' || ifcType === 'IfcOpeningStandardCase') continue;
-        if (options.visibleOnly && (!isMeshTypeVisible(mesh, state.typeVisibility, state.structuralViewMode, retyped)
+        if (options.visibleOnly && (!model.visible || !isMeshTypeVisible(mesh, state.typeVisibility, state.structuralViewMode, retyped)
           || visibility?.hiddenGlobalIds.has(mesh.expressId)
-          || (visibility?.isolatedGlobalIds != null && !visibility.isolatedGlobalIds.has(mesh.expressId)))) continue;
+          || (visibility?.isolatedGlobalIds != null && !visibility.isolatedGlobalIds.has(mesh.expressId)))) {
+          visibilityExcludedTriangles += mesh.indices.length / 3;
+          continue;
+        }
         const elementId = (local === undefined ? undefined : elements.get(local)) ?? source.parts.length + 1;
         const part = { firstTriangle: source.indices.length / 3, triangleCount: mesh.indices.length / 3, ifcType, elementId };
         source.parts.push(part);
@@ -129,6 +167,7 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
         }
         for (const index of mesh.indices) source.indices.push(offset + index);
       }
+      if (options.visibleOnly && !model.visible) continue;
       if (model.ifcDataStore) linkFillingHosts(model.ifcDataStore, view, elements, fillings);
       const placement = placementFor(state.modelPlacement, id);
       source.sources.push({ id, name: model.name, triangles: (source.indices.length - start) / 3,
@@ -138,6 +177,7 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
   }, [...models.keys()]);
   checkpoint();
   if (!source.indices.length) throw new Error(t('cfd.noGeometry'));
+  source.visibilityExcludedTriangles = visibilityExcludedTriangles;
   for (let axis = 0; axis < 3; axis++) {
     let min = Infinity;
     for (let i = axis; i < source.positions.length; i += 3) min = Math.min(min, source.positions[i]);

@@ -73,6 +73,22 @@ class CfdTests(unittest.TestCase):
         np.testing.assert_array_equal(points.max(axis=0), [2, 2, 2])
         self.assertEqual(set(np.unique(points)), {0, 2})
 
+    def test_member_and_small_proxy_survive_alongside_other_architecture(self):
+        source = combine(cube(), cube((3, 0, 0), (3.125, .25, 2)),
+                         cube((4, 0, 0), (4.25, .25, .5)), cube((5, 0, 0), (6, 1, 1)))
+        source["parts"] = [dict(firstTriangle=i * 12, triangleCount=12, ifcType=kind)
+                           for i, kind in enumerate(("IfcWall", "IfcMember", "IfcBuildingElementProxy", "IfcFurniture"))]
+        result = build(source)
+        self.assert_closed(result, 8 + .125 * .25 * 2 + .25 * .25 * .5)
+        self.assertEqual(result["diagnostics"]["components"], 3)
+        self.assertEqual(result["diagnostics"]["excludedClasses"], {"IfcFurniture": 12})
+        all_parts = build(dict(source, filterDetails=False))
+        self.assert_closed(all_parts, result["diagnostics"]["volume"] + 1)
+        self.assertEqual(all_parts["diagnostics"]["components"], 4)
+        self.assertEqual(all_parts["diagnostics"]["excludedTriangles"], 0)
+        with self.assertRaises(ValueError):
+            build(dict(source, filterDetails="false"))
+
     def test_near_coplanar_roof_heights_do_not_depend_on_mesh_arrival_order(self):
         a = cube()
         b = cube((4, 0, 0), (6, 2, 2.002))

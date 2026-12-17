@@ -20,7 +20,7 @@ export default function ShellPane({ onClose }: { onClose(): void }) {
   const models = useViewerStore(s => s.models);
   const available = [...models.values()].filter(model => !!model.geometryResult);
   const [options, setOptions] = useState<CfdOptions>(() => ({ modelIds: available.filter(model => model.visible).map(model => model.id),
-    visibleOnly: true, gapTolerance: 1, sealOpenings: true, allowWrap: true }));
+    visibleOnly: false, filterDetails: true, gapTolerance: 1, sealOpenings: true, allowWrap: true }));
   const [review, setReview] = useState<{ input: CfdInput; result: CfdResult }>();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const running = useRef<AbortController | null>(null);
@@ -61,6 +61,9 @@ export default function ShellPane({ onClose }: { onClose(): void }) {
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={options.visibleOnly}
             onChange={event => setOptions({ ...options, visibleOnly: event.target.checked })} />{t('cfd.visibleOnly')}</label>
+          <p className="text-sm text-muted-foreground">{t('cfd.visibilityHint')}</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={options.filterDetails}
+            onChange={event => setOptions({ ...options, filterDetails: event.target.checked })} />{t('cfd.filterDetails')}</label>
         </fieldset>
         <fieldset disabled={busy} className="grid gap-4">
           <div className="space-y-2 text-sm">

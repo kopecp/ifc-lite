@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 export interface CfdMesh { positions: number[]; indices: number[] }
-interface CfdRepairs { gapTolerance: number; sealOpenings: boolean; allowWrap: boolean }
+interface CfdRepairs { gapTolerance: number; sealOpenings: boolean; allowWrap: boolean; filterDetails?: boolean }
 export interface CfdSource extends CfdMesh, CfdRepairs {
   version: 1;
+  visibilityExcludedTriangles?: number;
   origin: [number, number, number];
   parts: {
     firstTriangle: number; triangleCount: number; ifcType: string;
@@ -22,6 +23,7 @@ export interface CfdDiagnostics extends CfdRepairs {
   boundaryEdges: number; nonManifoldEdges: number; orientationErrors: number;
   nonManifoldVertices: number; degenerateTriangles: number;
   sealedOpenings: number; patchedHoles: number;
+  manualRepairs?: number;
   watertight: boolean; components: number; volume: number; area: number;
   excludedTriangles: number; excludedClasses: Record<string, number>;
   selfIntersections: number; warnings: string[];
@@ -30,3 +32,14 @@ export interface CfdResult extends CfdMesh {
   version: 1; origin: [number, number, number]; diagnostics: CfdDiagnostics;
 }
 export interface CfdOptions extends CfdRepairs { modelIds: string[]; visibleOnly: boolean }
+export type CfdEdge = [number, number];
+export interface CfdMeshEdit extends CfdResult {
+  operation: 'propose' | 'repair';
+  edges: CfdEdge[];
+  selectedOnly: boolean;
+}
+export interface CfdProposal {
+  indices: number[];
+  removedTriangles: number[];
+  kind: 'boundary' | 'through' | 'bridge';
+}
