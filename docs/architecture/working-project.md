@@ -1,9 +1,11 @@
 # Projekt roboczy IFC Lite
 
-**Etap 2A w [planie Sustainability i CFD](sustainability-cfd.md). Propozycja do wdrożenia.**
-Analiza z 17 grudnia 2026 obejmuje lokalny viewer w wersji `f7c37c2fd`.
-[Instrukcja dla obecnej wersji](../../LOCAL_DEVELOPMENT.md#co-można-zapisać-przed-zamknięciem-strony)
-opisuje osobne operacje dostępne już dziś.
+**Stan wdrożenia** opisują [aktualny zakres](sustainability-cfd.md)
+i [instrukcja obsługi](../../LOCAL_DEVELOPMENT.md#co-można-zapisać-przed-zamknięciem-strony).
+Folder z rewizjami, odnośniki i ZIP są dostępne w **File → Working project**.
+Poniżej zachowano historyczną propozycję dla wersji `f7c37c2fd` z 17 grudnia 2026,
+w tym kierunki dalszego rozwoju. Nazwy plików i ograniczenia bieżącego formatu
+określa [implementacja zapisu](../../apps/viewer/src/lib/working-project/storage.ts).
 
 ## Jak ma wyglądać praca
 

@@ -2,7 +2,15 @@
 
 ## Uruchamianie
 
-W PowerShellu w katalogu repozytorium wykonaj
+Na skonfigurowanym komputerze otwórz dwa okna PowerShell w katalogu repozytorium.
+W pierwszym uruchom lokalne obliczenia dla OCR, opcjonalnej AI, stref i CFD.
+
+```powershell
+.\scripts\local-viewer.ps1 -Mode analysis
+```
+
+W drugim uruchom viewer. Sam viewer wystarcza do szkicowania, podstawowego
+rozpoznawania, pracy z IFC i zapisu projektu.
 
 ```powershell
 .\scripts\local-viewer.ps1
@@ -12,6 +20,11 @@ Otwórz [pełny viewer](http://127.0.0.1:5173/) w Chrome lub Edge z WebGPU.
 Zatrzymasz go przez Ctrl+C w oknie serwera. Opcja `-Port 5174` zmienia port.
 Ten tryb jest dostępny tylko na komputerze gospodarza. Do sesji zespołowej
 służy [osobna konfiguracja VPN i zaproszeń](docs/guide/local-vpn-collaboration.md).
+Przy niestandardowym porcie, np. 5174, przed uruchomieniem obliczeń ustaw
+`$env:IFC_LITE_VIEWER_PORT = '5174'`. Serwer analizy przyjmuje żądania z lokalnego
+viewera na tym samym komputerze. Każdy użytkownik uruchamia własną instancję.
+Wspólny pokój zachowuje dotychczasowe uprawnienia. Przygotuj podkłady i zapisz
+lokalny projekt poza pokojem. Nowe szkice, PDF-y i ich kalibracje pozostają lokalne.
 
 ## Pierwszy projekt z rzutów
 
@@ -29,62 +42,109 @@ służy [osobna konfiguracja VPN i zaproszeń](docs/guide/local-vpn-collaboratio
    kolejnej kondygnacji powtórz wybór strony i kalibrację. Rzut uwzględnia
    widoczne podkłady na tej samej rzędnej, także z innych modeli. Po zmianie
    rzędnej lub przesunięciu modelu trzeba ponownie dopasować podkład.
-5. Kliknij **Sustainability → Detect walls** albo **Detect walls** przy podkładzie
-   w bibliotece. Przy kilku podkładach sprawdź nazwę i stronę. Analiza rozpoczyna
-   się po wyborze rysunku. Zatwierdź wybrane ściany zgodnie z opisem poniżej.
-6. Uzupełnij ściany, płyty, dachy i otwory. **Make rooms** pozwala też utworzyć
-   pomieszczenia z zamkniętych obrysów ścian. Zweryfikuj wysokości i granice.
-   Wyeksportuj model IFC. Eksport **Energy** korzysta z istniejących pomieszczeń
-   `IfcSpace` w jednym modelu. Dostępne są HBJSON i DFJSON.
-
-## Co można zapisać przed zamknięciem strony
-
-Pełny [zapis projektu roboczego](docs/architecture/working-project.md) jest
-w planie. **Niezatwierdzone propozycje ścian i ich poprawki znikają po
-zamknięciu okna przeglądu.** Dziś można zachować osobno poniższe dane.
-
-| Co chcesz zachować | Jak to zrobić w obecnym viewerze |
-| --- | --- |
-| Własny model z poziomami, siatką i utworzonymi ścianami | W **Changes** wybierz **Export modified IFC…**. Kontynuuj pracę, otwierając wyeksportowany plik. **Changes only (JSON delta)** służy do przekazania zmian. |
-| Zestaw modeli branżowych | **File → Federation → Save Federation Setup** zapisuje konfigurację do pliku `.federation.json`. Zachowaj też pliki IFC. W pustej sesji wybierz **Open Federation Setup → Choose source files**, sprawdź dopasowania i kliknij **Restore federation**. |
-| Ręczne obroty i przesunięcia modeli | W **File → Federation → Reposition models → Save or restore placements** wybierz **Export placements**. Przywracaj na tych samych wersjach źródeł przez **Open placement file → Import positions**. |
-| Położenie i kalibrację podkładów | W bibliotece **Appearance** użyj **Export drawing registration**. JSON nie zawiera obrazów. Po **Import drawing registration** opcja **Relink original image** wymaga identycznego PNG/JPEG. Zachowaj też PDF. Sam PDF może wymagać ponownego umieszczenia strony. |
-
-Po eksporcie zmieniony IFC ma inną zawartość. Sprawdź jego dopasowanie
-i położenie, zanim zaczniesz pracować na nim w odtworzonej federacji.
-
-Do trwałej adnotacji użyj **Save into model** i sprawdź model oraz kondygnację.
-**Image** wymaga eksportu IFCZIP z teksturą. **PDF vectors** przenosi obsługiwaną
-geometrię rysunku. Zapis adnotacji wymaga obsługiwanego modelu IFC4 lub IFC4X3
-bez obrotu nałożonego w narzędziu Reposition. Wspólny pokój otwórz po przygotowaniu
-podkładów. Źródłowe PDF-y nie są synchronizowane.
-
-**CFD** grupuje narzędzia do zestawiania modeli, sprawdzania ich położenia
-i eksportu geometrii źródłowej IFC/GLB. [Opis kolejnych etapów](docs/architecture/sustainability-cfd.md)
-obejmuje rozwój rozpoznawania ścian, topologię stref, wymianę
-z DesignBuilderem i uproszczoną, zamkniętą powłokę CFD.
+5. Wybierz **Sustainability → Detect walls** albo **Sketch walls** w nagłówku
+   rzutu. Przy kilku podkładach sprawdź nazwę i stronę. Na rysunku widzisz
+   propozycje ścian z obrysami i osiami. Przejrzyj je przed zatwierdzeniem.
+6. Dodaj brakujące ściany, płyty, dachy i otwory. **Make rooms** pozwala też
+   utworzyć pomieszczenia z zamkniętych obrysów. W **Sustainability → Analytical
+   model** zbudujesz podgląd również z samych osi ścian.
 
 ## Sprawdzanie ścian przed utworzeniem IFC
 
-1. Obrysy i przerywane osie to propozycje. Kliknij ścianę na podkładzie lub na
-   liście. Przeciągnij oś, aby ją przesunąć, albo uchwyt na końcu, aby ją skrócić
-   lub wydłużyć. **Reset wall** przywraca pierwotną propozycję.
-2. Wpisz grubość w pełnych centymetrach. **Apply to selected** przenosi tę
-   grubość na wszystkie zaznaczone pozycje. Przy jednoznacznym opisie w warstwie
-   tekstowej, np. „gr. 24 cm”, można wybrać **Use 24 cm**. Sprawdź, czy opis
-   dotyczy tej ściany. Ręczne wpisanie wysokości w metrach ustala stałą wysokość.
-3. Odznacz niepotrzebne pozycje i użyj **Create selected**. **Accept all**
-   obejmuje wszystkie propozycje, również odznaczone. Powstają elementy
-   `IfcWall` na aktywnej kondygnacji. Jedno **Ctrl+Z** cofa całą serię.
+| Czynność | Obsługa |
+| --- | --- |
+| Szkicowanie osi | **D**, ustaw **New wall (cm)** i klikaj kolejne punkty. **Enter** lub **Esc** kończy ciąg. **Shift** ogranicza kierunek, **Alt** chwilowo wyłącza przyciąganie. |
+| Korekta | **V**, przeciągnij oś lub jej koniec. **Ctrl** lub **Shift** z kliknięciem rozszerza wybór. Wpisz **Thickness (cm)** i zastosuj do zaznaczenia. **Delete** usuwa, **Ctrl+Z** i **Ctrl+Y** cofają i ponawiają. |
+| Pomiar i podział | **M** mierzy odległość dwóch punktów w skali podkładu. **S** dzieli przy wskazanym punkcie. **H** lub środkowy przycisk przesuwa widok, **Ctrl** z kółkiem zmienia skalę. |
+| Łączenie | Zaznacz zgodne odcinki i wybierz **Merge segments**. Dwa równoległe lica o zbliżonych końcach połączysz przez **Merge faces**. Sprawdź **Merge tolerance (cm)** i końce przy otworach. |
+| Warstwy | Zaznacz **New / merged wall has layers** albo edytuj **Material layers**. Podaj nazwę, grubość w cm i opcjonalnie λ w W/(m·K). Suma grubości określa szerokość ściany. **Apply layers to selected** zastępuje układ warstw, **Make single wall** go usuwa. |
+| Zatwierdzanie | **Create selected** tworzy zaznaczone ściany. **Create included** tworzy wszystkie pozycje z ptaszkiem, domyślnie całą listę. Resztę możesz dalej edytować. W modelu **Ctrl+Z** cofa serię IFC. |
 
-Analiza działa lokalnie na obrazie umieszczonej strony, także na skanie.
-Rozpoznaje poziome i pionowe pasma oraz pary kresek względem krawędzi arkusza.
-Nie interpretuje automatycznie skosów, łuków, drzwi ani okien. Na skanie bez
-warstwy tekstowej ocenia geometrię bez odczytu napisów. Zaokrąglenie do 1 cm
-nie gwarantuje takiej dokładności pomiaru. Sprawdź skalę, rozdzielczość i przerwy.
-W **Detection settings** podnieś próg dla jasnych kresek lub zawęź zakres
-grubości i zwiększ minimalną długość, aby odsiać szrafy i linie wymiarowe. **Run again**
-zastępuje bieżące propozycje i ich poprawki. Limit wynosi 200 propozycji.
+**Recognized text** pokazuje warstwę tekstową PDF. Dla skanu zaznacz **Read
+scanned text with local OCR**. **Show text locations** uwidacznia miejsca na
+rysunku. Wskaż opis z jawną grubością, np. „gr. 24 cm”, i sprawdź właściwą ścianę
+przed użyciem **Set selected to 24 cm**. Same liczby służą do kontroli wzrokowej.
+
+Podstawowy detektor szuka poziomych i pionowych pasm, par linii i kreskowanych
+rdzeni. Grubości zaokrągla do 1 cm. Sprawdź wykończenia, skosy, wymiary, okna
+i drzwi. Zawęź zakres grubości i długości w **Detection settings**. Limit wynosi
+200 propozycji. Dokładność zależy od kalibracji, rozdzielczości i kontrastu.
+
+**Lokalna AI** jest opcjonalna. W **Detection settings** zaznacz **Enhance
+with local AI (D-FINE)**, wybierz **Analysis device** i kliknij **Run again**.
+Udane ponowne rozpoznanie zastępuje bieżący szkic. Wcześniej zapisz projekt.
+Po błędzie możesz wrócić przez **Resume saved review**.
+
+- **Auto (prefer GPU)** próbuje CUDA, jeśli zainstalowano odpowiedni PyTorch,
+  potem DirectML, a w razie potrzeby CPU. Przy wyniku pojawi się informacja o użytym urządzeniu.
+- **GPU** wymaga faktycznej akceleracji. W trybie DirectML część konwolucyjna
+  działa na karcie wskazanej przez Windows, pozostałe etapy na CPU.
+- **CPU** wykonuje całe rozpoznawanie na procesorze. Wybór dotyczy modelu D-FINE.
+
+## Co można zapisać przed zamknięciem strony
+
+**Close review** przechowuje niedokończony szkic w sesji tej karty przeglądarki.
+Przed zamknięciem karty użyj **File → Working project**.
+
+1. Pozostaw pierwszy model jako **Editable**. Pozostałe mogą być edytowalne,
+   osadzone jako **Copy · read-only** lub wskazane jako **Linked · read-only**.
+   Odnośniki pozostają poza folderem. Zmiany w modelu wymagają trybu edycji.
+2. **Save project** zapisuje źródła, zmiany, położenie, widoczność, kondygnację,
+   umieszczone rysunki i szkice. Wskaż nowy folder i zachowaj go w całości.
+   Kolejny zapis tworzy rewizję. **Save as…** tworzy wariant w innym folderze.
+3. Po **Open project** odnośniki znajdziesz w **Missing links**. **Locate original**
+   wymaga pliku o identycznym SHA-256. Po świadomej zmianie pliku użyj **Update
+   revision**, sprawdź pozycję i zapisz projekt. **Open previous revision** otwiera
+   poprzedni zapis. Zachowaj go jako nowy wariant.
+4. **Download project ZIP** i **Open project ZIP** przenoszą projekt wraz z kopiami
+   załadowanych linków tylko do odczytu. Przechowuj ZIP jak komplet plików źródłowych.
+   Po otwarciu kliknij **Sketch walls**, żeby wrócić do szkicu.
+
+Obsługiwane są lokalne IFC i IFCZIP, do 100 modeli. Plik zasobu może mieć do 1 GiB,
+zmiany do 64 MiB na model, ZIP do 384 MiB. Zapis pomija historię cofania,
+nieumieszczone zasoby i zaszyfrowane oryginały PDF, zachowując obraz strony.
+Zmiany harmonogramu i georeferencji wymagają najpierw eksportu IFC. Zapisuj ręcznie
+i pracuj na folderze w jednej sesji naraz. [Szczegóły projektu](docs/architecture/working-project.md).
+
+Osobno można użyć **Changes → Export modified IFC…**. Do osadzenia podkładu
+w wymianie IFC służy **Save into model**. **Image** wymaga IFCZIP z teksturą,
+**PDF vectors** przenosi obsługiwaną geometrię. Zapis adnotacji wymaga IFC4 lub
+IFC4X3 bez obrotu z Reposition.
+
+## Strefy i eksport do DesignBuildera
+
+1. **Sustainability → Analytical model**. Wskaż źródłowy IFC. **Wall axes**
+   buduje strefy z zamkniętych osi na wybranych poziomach. Ustaw dopuszczalne
+   niedomknięcie w cm i awaryjną wysokość w m. Przy gotowych pomieszczeniach
+   wybierz **IfcSpace** albo **Space meshes** dla brył zapisanych przez powierzchnie.
+2. Kliknij **Build preview**. Sprawdź **Checks and assumptions**, sąsiedztwa,
+   kontakt z gruntem, dachy, otwory i objętości. Włącz **IFC context** i
+   **Drawing references** albo wybierz **Energy model only**. Możesz porównać
+   do czterech modeli i czterech rysunków. Kliknięcie powierzchni ujawnia jej
+   dane. Dla powiązanej osi wrócisz do ściany źródłowej. Po poprawkach przelicz podgląd.
+3. **Export gbXML** i **Export HBJSON** zapisują wszystkie strefy wyniku.
+   Ukrycie dachu lub wybranie strefy zmienia wyłącznie widok. W DesignBuilderze
+   użyj [importu modelu 3D](https://designbuilder.co.uk/helpv2025.1/Content/Import_3-D_CAD_Data.htm).
+   Zweryfikuj geometrię, materiały i ustawienia cieplne w programie docelowym.
+
+Strefy powstają z jednego modelu. Rzeczywiste odstępy między bryłami pomieszczeń
+mogą pozostawić granice zewnętrzne w miejscu ściany wspólnej. Porównaj wtedy wynik
+z osi. Sprawdź przyjętą wysokość oraz najniższy uwzględniony poziom jako grunt.
+Model służy do wymiany geometrii. Import w konkretnej wersji DesignBuildera
+pozostaje do potwierdzenia. Dotychczasowy eksport **Energy** oferuje również DFJSON.
+
+## Zewnętrzna powłoka CFD
+
+**CFD → External shell**. Zaznacz modele i ewentualnie **Use visible elements
+and class filters**. Suwak **Detail size (m)** dobiera bok komórki. **Gap closing
+radius (m)** określa skalę domykania szczelin. Zacznij od zera i większej komórki.
+Kliknij **Generate preview**. W **Show source edges** porównaj dziedzińce, przejścia,
+okna i połączenia budynków ze źródłem. Drobne prześwity mogą zniknąć.
+
+Po kontroli krawędzi i orientacji pobierz **Export STL** oraz **Save geometry
+report**. Współrzędne STL to lokalne metry, Z do góry. Raport JSON przechowuje
+początek układu i parametry uproszczenia. Samoprzecięcia, siatkę objętościową
+i obliczenia sprawdź w narzędziu CFD. [Opis algorytmu i limitów](tools/sustainability/CFD.md).
 
 ## Osie w widoku Plan
 
@@ -97,8 +157,12 @@ Ostatnie przęsło może być krótsze, żeby domknąć podany wymiar.
 Po zakończeniu polecenia klawiszem **Esc** w trybie wyboru kliknij linię albo etykietę osi.
 Jeżeli oś wypada poza rzutem, wybierz **Fit the plan to the view**.
 Przy równoległych osiach zobaczysz wymiary przęseł. Przeciągnij kwadratowy
-uchwyt w środku, żeby przesunąć całą siatkę. Rozstaw wstawionej siatki jest
-tylko do odczytu. Przesuwanie pojedynczej osi po zatwierdzeniu pozostaje do dodania.
+uchwyt w środku, żeby przesunąć całą siatkę. W nowej siatce z prostymi osiami
+kliknij wymiar przęsła, wpisz np. **3,5** i zatwierdź przez **Enter**.
+Pierwsza oś z etykiety pozostaje nieruchoma, druga zmienia położenie.
+**Ctrl+Z** cofa tę operację. Nie można przesunąć osi przez sąsiada. Edycja
+pojedynczej osi wymaga siatki utworzonej w edytorze, bez współdzielonej
+geometrii i bez zależnych elementów. Importowaną siatkę przesuniesz w całości.
 
 ## Odtworzenie środowiska na nowym komputerze
 
@@ -108,8 +172,15 @@ instalacji Git dodaj `-BashPath 'pełna ścieżka do bash.exe'`.
 
 ```powershell
 .\scripts\local-viewer.ps1 -Mode setup -WasmVersion 17.0.0
-.\scripts\local-viewer.ps1
+.\scripts\local-viewer.ps1 -Mode setup-analysis
+.\tools\sustainability\setup-plan-ai.ps1
 ```
+
+Ostatnia komenda opcjonalnie pobiera [model i środowisko AI](tools/sustainability/PLAN_AI.md).
+Domyślnie instaluje DirectML dla zgodnych kart Windows. Wariant `-CpuOnly`
+pomija instalację DirectML. Dla zgodnej konfiguracji NVIDIA możesz wybrać
+np. `-Cuda cu128`. Instalacja wymaga internetu. Samo rozpoznawanie działa lokalnie.
+Potem wykonaj obie komendy z sekcji Uruchamianie.
 
 Ten checkout deklaruje 17.1.0. W czasie konfiguracji w npm była dostępna
 wersja 17.0.0 silnika WASM. Jawny wybór tej wersji zachowuje kontrolę wymaganych
