@@ -12,7 +12,8 @@ import { resolve as t } from '@/i18n/registry';
 export class NoEnergyRoomsError extends Error {}
 
 /** Exact native energy dialog producer; preserves skipped-space diagnostics. */
-export async function produceNativeEnergy(selectedModel: { id: string; name: string; schemaVersion: SchemaVersion }, format: 'hbjson' | 'dfjson', checkpoint = () => {}) {
+export async function produceNativeEnergy(selectedModel: { id: string; name: string; schemaVersion: SchemaVersion }, format: 'hbjson' | 'dfjson', checkpoint = () => {},
+  inspectHbSource?: (processor: GeometryProcessor, content: Uint8Array) => void) {
   const models = useViewerStore.getState().models;
   if (hasUnboundedStreamingModel(models)) throw new Error(t(UNBOUNDED_READ_ONLY_REASON));
   if (hasRetainedGeometryModel(models)) throw new Error(t(RETAINED_EXACT_ONLY_REASON));
@@ -77,6 +78,9 @@ export async function produceNativeEnergy(selectedModel: { id: string; name: str
             if (stats.skipped > 0) {
               hbjsonSkipNote = t('geometryExport.energy.skipNote', { skipped: stats.skipped, total: stats.spaces });
             }
+            // The preview may need the space-profile origin from the same
+            // edited snapshot. Both the processor and bytes are borrowed here.
+            inspectHbSource?.(processor, content);
             return hbjson;
           }
           const dfjson = processor.exportDfjson(content, baseName);

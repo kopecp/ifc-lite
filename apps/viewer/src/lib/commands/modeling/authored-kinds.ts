@@ -207,11 +207,30 @@ function layerSetBehind(model: LiveModel, materialId: number | null): number | n
 
 /** The element's layer set: its own association first, then its type's. */
 export function layerSetOf(model: LiveModel, expressId: number): LiveLayerSet | null {
-  const ownMaterial = relatingOf(model, 'IfcRelAssociatesMaterial', expressId);
+  return resolveLayerSet(model, expressId, (id) => relatingOf(model, 'IfcRelAssociatesMaterial', id), (id) => typeOf(model, id));
+}
+
+/** Snapshot-scoped batch read for energy extraction. Keep the same first
+ * association as relatingOf without rescanning both tables for each wall. */
+export function layerSetReader(model: LiveModel): (expressId: number) => LiveLayerSet | null {
+  function index(relType: 'IfcRelDefinesByType' | 'IfcRelAssociatesMaterial') {
+    const ids = new Map<number, number>();
+    for (const { relatedIds, relatingId } of readRelatedLists(model.dataStore, relType, model.view)) {
+      if (relatingId !== undefined) for (const id of relatedIds) if (!ids.has(id)) ids.set(id, relatingId);
+    }
+    return (id: number) => ids.get(id) ?? null;
+  }
+  const material = index('IfcRelAssociatesMaterial'), type = index('IfcRelDefinesByType');
+  return (expressId) => resolveLayerSet(model, expressId, material, type);
+}
+
+function resolveLayerSet(model: LiveModel, expressId: number, material: (id: number) => number | null,
+  type: (id: number) => number | null): LiveLayerSet | null {
+  const ownMaterial = material(expressId);
   const own = layerSetBehind(model, ownMaterial);
   // Any occurrence material association overrides the type, including a plain material.
-  const typeId = ownMaterial === null ? typeOf(model, expressId) : null;
-  const inherited = typeId === null ? null : layerSetBehind(model, relatingOf(model, 'IfcRelAssociatesMaterial', typeId));
+  const typeId = ownMaterial === null ? type(expressId) : null;
+  const inherited = typeId === null ? null : layerSetBehind(model, material(typeId));
   const layerSetId = own ?? inherited;
   const layers = layerSetId === null ? null : readLayerSet(model, layerSetId);
   return layerSetId === null || !layers ? null : { layerSetId, layers, via: own !== null ? 'element' : 'type' };

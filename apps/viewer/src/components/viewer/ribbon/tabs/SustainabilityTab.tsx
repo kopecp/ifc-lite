@@ -8,6 +8,22 @@ import { EngineeringCommandButton as Command } from './EngineeringCommandButton'
 import { EngineeringExports } from './EngineeringExports';
 import { EngineeringGuide } from './EngineeringGuide';
 import { DetectWallsButton } from '../../sustainability/DetectWallsButton';
+import { Suspense, useState } from 'react';
+import { Dialog, DialogTrigger } from '@/components/ui/dialog';
+import { lazyChunk } from '@/lib/lazy-chunk';
+import { RibbonCommandLargeButton } from '../command-button';
+
+const AnalyticalDialog = lazyChunk(() => import('../../sustainability/analytical/AnalyticalDialog'));
+
+function AnalyticalButton() {
+  const [open, setOpen] = useState(false);
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild>
+      <RibbonCommandLargeButton commandId="sustainability:analytical" icon={Zones} triggerOnly />
+    </DialogTrigger>
+    {open && <Suspense fallback={null}><AnalyticalDialog onClose={() => setOpen(false)} /></Suspense>}
+  </Dialog>;
+}
 
 /** Task-oriented shortcuts to the shared IFC model and its authoring tools. */
 export function SustainabilityTab() {
@@ -42,6 +58,7 @@ export function SustainabilityTab() {
     </RibbonGroup>
     <RibbonGroupDivider />
     <RibbonGroup label={t('engineering.energy')}>
+      <AnalyticalButton />
       <RibbonSmallStack><EngineeringExports formats={['ifc', 'energy']} /></RibbonSmallStack>
       <RibbonSmallStack><EngineeringGuide kind="sustainability" /></RibbonSmallStack>
     </RibbonGroup>

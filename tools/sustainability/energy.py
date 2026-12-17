@@ -10,6 +10,7 @@ from topologicpy.Vertex import Vertex
 from topologicpy.Wire import Wire
 
 from axes import EPS, from_axes, number
+from brep_spaces import from_meshes
 from gbxml import export
 
 
@@ -85,6 +86,10 @@ def summarize(model, report):
     for shade in model.shades:
         surfaces.append(dict(id=f"Surface{len(surfaces) + 1}", kind="Shade", adjacent=[],
                              points=points(shade.geometry)))
+    for mesh in model.shade_meshes:
+        for boundary in mesh.geometry.face_vertices:
+            surfaces.append(dict(id=f"Surface{len(surfaces) + 1}", kind="Shade", adjacent=[],
+                                 points=points(Face3D(boundary))))
     count = sum(len(s["adjacent"]) == 2 for s in surfaces)
     report.append(f"TopologicPy verified {len(zones)} solid volumes. Honeybee matched {count} shared boundaries.")
     if count == 0 and len(zones) > 1:
@@ -104,11 +109,12 @@ def build(source):
         model = Model.from_dict(raw)
         report.append("Using IFC space geometry. Only coincident boundaries can be shared. Check constructions in the receiving tool.")
     else:
-        rooms = from_axes(source["storeys"], tolerance, report)
+        rooms = (from_meshes(source["spaceMeshes"], report) if source.get("spaceMeshes") is not None
+                 else from_axes(source["storeys"], tolerance, report))
         model = Model("IfcLite", rooms, tolerance=EPS)
         model.display_name = str(source["name"])[:160]
     shades = source.get("shades", [])
-    if len(shades) + len(model.shades) > 2500:
+    if len(shades) + len(model.shades) + sum(len(m.geometry.faces) for m in model.shade_meshes) > 2500:
         raise ValueError("At most 2500 shading faces are supported.")
     for i, shade in enumerate(shades):
         geometry = Face3D(tuple(Point3D(*(number(v) for v in p)) for p in shade))

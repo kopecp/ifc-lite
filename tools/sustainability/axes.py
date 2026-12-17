@@ -73,7 +73,7 @@ def extend(lines, tolerance, report):
     return resolved
 
 
-def add_opening(face, spec, label):
+def add_opening(face, spec, label, report):
     cx, cy, cz = (number(v) for v in spec["centre"])
     half_width = number(spec["width"], 0.01, 1000) / 2
     half_height = number(spec["height"], 0.01, 1000) / 2
@@ -86,6 +86,12 @@ def add_opening(face, spec, label):
     cx, cy = cx - offset * n.x, cy - offset * n.y
     if cz - half_height < face.min.z - EPS or cz + half_height > face.max.z + EPS:
         return False
+    # Honeybee rejects a door whose lower edge exactly coincides with the
+    # floor. Move only flush doors by a tenth of the model tolerance, keeping
+    # both overall dimensions and the actual IFC element unchanged.
+    flush = spec["kind"] == "Door" and abs(cz - half_height - face.min.z) < EPS
+    if flush:
+        cz = face.min.z + half_height + EPS / 10
     points = [Point3D(cx + i * half_width * x, cy + i * half_width * y, cz + j * half_height)
               for i, j in [(-1, -1), (1, -1), (1, 1), (-1, 1)]]
     geometry = Face3D(points)
@@ -93,6 +99,9 @@ def add_opening(face, spec, label):
         return False
     if spec["kind"] == "Door":
         face.add_door(Door(label, geometry))
+        notice = "Floor-level door thresholds are set 0.1 mm inside the wall for Honeybee validation."
+        if flush and notice not in report:
+            report.append(notice)
     else:
         face.add_aperture(Aperture(label, geometry))
     return True
@@ -127,7 +136,7 @@ def bind_walls(room, tree, axes, walls, attached, report):
             data["layers"] = list(reversed(layers)) if sense > 0 else layers
         face.user_data = data
         for k, spec in enumerate(wall.get("openings", [])):
-            if add_opening(face, spec, f"{face.identifier}_O{k}"):
+            if add_opening(face, spec, f"{face.identifier}_O{k}", report):
                 attached.add((index, k))
 
 

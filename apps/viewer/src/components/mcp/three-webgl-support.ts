@@ -82,7 +82,7 @@ export type ThreeWebglVerdict = WebglVerdict<ThreeWebglFailureReason>;
 
 /** Which three.js surface degraded: the two `/mcp` scenes or the viewer's
  *  start-screen mark. Fixed strings, never user data. */
-export type ThreeSurface = 'hero' | 'playground' | 'welcome';
+export type ThreeSurface = 'hero' | 'playground' | 'welcome' | 'analytical' | 'cfd';
 
 const gate = createWebglCapabilityGate<ThreeWebglFailureReason>({
   attributes: THREE_CONTEXT_ATTRIBUTES,
