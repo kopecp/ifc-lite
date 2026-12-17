@@ -53,11 +53,47 @@ it('allows a diagnostic report for an open surface while blocking STL export', a
   assert.deepEqual(metadata.origin, source.origin);
 });
 
+it('distinguishes a set of closed fragments from a single closed exterior and shows omitted geometry', () => {
+  const result = { ...open, diagnostics: { ...open.diagnostics, watertight: true, components: 178, volume: 19.36,
+    boundaryEdges: 0, orientationErrors: 0, nonManifoldVertices: 0 } };
+  const input = { source: { ...source, visibilityExcludedTriangles: 42 }, current: () => true };
+  const ui = render(<ShellPreview input={input} result={result} onBack={cleanup} />);
+  assert.ok(ui.textContent?.includes('178 · ' + cfdEn['cfd.disconnected']));
+  assert.ok(ui.textContent?.includes(cfdEn['cfd.omitted'] + ' · 42'));
+  assert.ok(!ui.textContent?.includes(cfdEn['cfd.closed']));
+});
+
 it('rejects invalid repair counts and an unverified self-intersection check', async t => {
   for (const field of [{ extraction: 'alpha-wrap' }, { sealedOpenings: 1 }, { patchedHoles: -1 }, { selfIntersections: 'not_checked' }]) {
     const fetch = t.mock.method(globalThis, 'fetch', async () =>
       Response.json({ ...open, diagnostics: { ...open.diagnostics, ...field } }));
     await assert.rejects(buildCfdShell(source, new AbortController().signal), { message: cfdEn['cfd.invalidResult'] });
     fetch.mock.restore();
+  }
+});
+
+it('manual edits transfer only the preview and refuse invalid triangles or a shifted origin', async t => {
+  const { proposePatch, applyPatch } = await import('@/lib/cfd/build');
+  const requests: Blob[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    assert.ok(init.body instanceof Blob);
+    requests.push(init.body);
+    return Response.json(requests.length === 1
+      ? { kind: 'bridge', indices: [1, 2, 3], removedTriangles: [] }
+      : { ...open, origin: [0, 0, 0], diagnostics: { ...open.diagnostics, manualRepairs: 1 } });
+  });
+  const signal = new AbortController().signal;
+  await assert.rejects(proposePatch(open, [[0, 1], [1, 2]], true, signal), { message: cfdEn['cfd.invalidResult'] });
+  await assert.rejects(applyPatch(source, open, [[0, 1], [1, 2]], true, signal), { message: cfdEn['cfd.invalidResult'] });
+  assert.equal(requests.length, 2);
+  for (const [i, request] of requests.entries()) {
+    const bytes = await request.arrayBuffer();
+    const size = new DataView(bytes).getUint32(8, true);
+    const header = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 16, size)));
+    assert.equal(header.operation, i ? 'repair' : 'propose');
+    assert.equal(header.selectedOnly, true);
+    assert.deepEqual(header.edges, [[0, 1], [1, 2]]);
+    assert.equal(header.parts, undefined);
+    assert.equal(header.sources, undefined);
   }
 });

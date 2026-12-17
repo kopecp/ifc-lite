@@ -3,14 +3,36 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { requestAnalysis } from '@/lib/sustainability/local-analysis';
 import { resolve as t } from '@/i18n/registry';
-import type { CfdResult, CfdSource } from './types';
+import type { CfdEdge, CfdMeshEdit, CfdProposal, CfdResult, CfdSource } from './types';
 import { encodeCfdSource } from './transport';
 
-export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Promise<CfdResult> {
+function send<T>(source: CfdSource | CfdMeshEdit, signal: AbortSignal) {
   // Blob uploads avoid Chromium's inspector duplicating the entire binary
   // request as a string when DevTools or a test session observes the page.
   const body = new Blob([encodeCfdSource(source)], { type: 'application/octet-stream' });
-  const result = await requestAnalysis<CfdResult>('cfd', body, signal);
+  return requestAnalysis<T>('cfd', body, signal);
+}
+
+export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Promise<CfdResult> {
+  return validate(await send<CfdResult>(source, signal), source, 0);
+}
+
+export async function proposePatch(mesh: CfdResult, edges: CfdEdge[], selectedOnly: boolean, signal: AbortSignal) {
+  const plan = await send<CfdProposal>({ ...mesh, operation: 'propose', edges, selectedOnly }, signal);
+  const validIds = (ids: number[], limit: number) => Array.isArray(ids)
+    && ids.every(id => Number.isInteger(id) && id >= 0 && id < limit);
+  if (!plan || !['boundary', 'through', 'bridge'].includes(plan.kind)
+    || !validIds(plan.indices, mesh.positions.length / 3) || !plan.indices.length || plan.indices.length % 3
+    || !validIds(plan.removedTriangles, mesh.indices.length / 3)) throw new Error(t('cfd.invalidResult'));
+  return plan;
+}
+
+export async function applyPatch(source: CfdSource, mesh: CfdResult, edges: CfdEdge[], selectedOnly: boolean, signal: AbortSignal) {
+  const edited = await send<CfdResult>({ ...mesh, operation: 'repair', edges, selectedOnly }, signal);
+  return validate(edited, source, (mesh.diagnostics.manualRepairs ?? 0) + 1);
+}
+
+function validate(result: CfdResult, source: CfdSource, manualRepairs: number) {
   if (result?.diagnostics && result.diagnostics.algorithm !== 'exterior-3d') throw new Error(t('cfd.outdatedService'));
   const numbers = (value: unknown): value is number[] => Array.isArray(value)
     && value.every(n => typeof n === 'number' && Number.isFinite(n));
@@ -19,6 +41,9 @@ export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Pro
     || !numbers(result.indices) || !result.indices.length || result.indices.length % 3
     || result.indices.some(i => !Number.isInteger(i) || i < 0 || i >= result.positions.length / 3)
     || !numbers(result.origin) || result.origin.length !== 3 || !result.diagnostics
+    || result.origin.some((value, i) => value !== source.origin[i])
+    || (result.diagnostics.manualRepairs ?? 0) !== manualRepairs
+    || result.diagnostics.filterDetails !== source.filterDetails
     || result.diagnostics.units !== 'm' || result.diagnostics.axes !== 'IFC Z-up'
     || !Number.isFinite(result.diagnostics.gapTolerance) || result.diagnostics.gapTolerance !== source.gapTolerance
     || result.diagnostics.gapTolerance < 0 || result.diagnostics.gapTolerance > 2

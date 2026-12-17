@@ -35,12 +35,13 @@ async function openShell(page: Page, file: string | { name: string; mimeType: st
   const dialog = page.getByRole('region', { name: 'External CFD shell' });
   await expect(dialog.getByRole('spinbutton', { name: 'Maximum hole span (m)' })).toHaveValue('1');
   await expect(dialog.getByRole('checkbox', { name: 'Seal IFC windows and doors' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Use visible elements' })).not.toBeChecked();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   return dialog;
 }
 
 test('IFC building → validated exterior CFD surface → metric STL', async ({ page }, info) => {
-  test.setTimeout(420000);
+  test.setTimeout(600000);
   const file = process.env.IFC_LITE_CFD_FIXTURE || join(process.cwd(), 'apps/viewer/public/_fixtures/AC20-FZK-Haus.ifc');
   test.skip(!existsSync(file), 'The real IFC fixture is absent. Run pnpm fixtures and stage AC20-FZK-Haus.ifc.');
   const dialog = await openShell(page, file);
@@ -49,7 +50,7 @@ test('IFC building → validated exterior CFD surface → metric STL', async ({ 
   // Large uploads evict requests from the Chromium inspector cache. Verify
   // the user-visible preview and its saved files, independent of that cache.
   const exporting = dialog.getByRole('button', { name: 'Export STL' });
-  await expect(exporting.or(dialog.getByRole('alert')).first()).toBeVisible({ timeout: 225000 });
+  await expect(exporting.or(dialog.getByRole('alert')).first()).toBeVisible({ timeout: 370000 });
   if (await dialog.getByRole('alert').isVisible()) throw new Error(await dialog.getByRole('alert').innerText());
   const [report] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save geometry report' }).click()]);
   const metadata = JSON.parse(await readFile(await report.path(), 'utf8'));
@@ -246,6 +247,96 @@ END-ISO-10303-21;`;
     expect(maxDepth - minDepth).toBeCloseTo(.3, 4);
     expect(front).toBeCloseTo(expected, 3);
     expect(back).toBeCloseTo(expected, 3);
+    if (span === .5) {
+      // The larger passage is a tunnel in a closed solid. Both caps and
+      // removal of all reveal faces are needed to obtain a valid solid.
+      const canvas = dialog.locator('canvas');
+      const bounds = await canvas.boundingBox();
+      if (!bounds) throw new Error('CFD viewport has no dimensions.');
+      const pick = (x: number, y: number) => page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y);
+      await dialog.getByRole('button', { name: 'Repair holes' }).click();
+      await pick(.65, .413);
+      await expect(dialog.getByText('Selected edges · 1')).toBeVisible();
+      await expect(exporting).toBeDisabled();
+      await pick(.731, .5);
+      const apply = dialog.getByRole('button', { name: 'Apply patch' });
+      await expect(apply).toBeEnabled({ timeout: 30000 });
+      await pick(.584, .5);
+      await expect(dialog.getByText('Selected edges · 3')).toBeVisible();
+      await expect(apply).toBeEnabled({ timeout: 30000 });
+      await page.screenshot({ path: info.outputPath('proposed-patch.png') });
+      await apply.click();
+      await expect(dialog.getByText('Manual repairs')).toBeVisible({ timeout: 30000 });
+      await expect(exporting).toBeEnabled();
+      await page.screenshot({ path: info.outputPath('applied-patch.png') });
+      const [edited] = await Promise.all([page.waitForEvent('download'), exporting.click()]);
+      await edited.saveAs(info.outputPath('applied-patch.stl'));
+      const solid = await readFile(await edited.path());
+      let volume = 0;
+      for (let face = 84; face + 50 <= solid.length; face += 50) {
+        const [a, b, c] = [12, 24, 36].map(offset => [0, 4, 8].map(axis => solid.readFloatLE(face + offset + axis)));
+        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2])
+          + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+      }
+      expect(volume).toBeCloseTo(6 * 3 * .3, 4);
+      await dialog.getByRole('button', { name: 'Undo patch' }).click();
+      const [undone] = await Promise.all([page.waitForEvent('download'), exporting.click()]);
+      expect((await readFile(await undone.path())).equals(stl)).toBe(true);
+    }
     await dialog.getByRole('button', { name: 'Change settings' }).click();
   }
+});
+
+test('an open mesh can be closed one triangle at a time without enabling STL too early', async ({ page }, info) => {
+  test.setTimeout(90000);
+  const step = `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');
+FILE_NAME('open.ifc','2026-12-17T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCCARTESIANPOINT((0.,0.,0.));
+#2=IFCAXIS2PLACEMENT3D(#1,$,$);
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#4=IFCUNITASSIGNMENT((#3));
+#5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#2,$);
+#6=IFCPROJECT('0000000000000000000006',$,'Test',$,$,$,$,(#5),#4);
+#7=IFCLOCALPLACEMENT($,#2);
+#8=IFCSITE('0000000000000000000008',$,'Site',$,$,#7,$,$,.ELEMENT.,$,$,$,$,$);
+#9=IFCRELAGGREGATES('0000000000000000000009',$,$,$,#6,(#8));
+#10=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(2.,0.,0.),(2.,2.,0.),(0.,2.,0.),(0.,0.,2.),(2.,0.,2.),(2.,2.,2.),(0.,2.,2.)));
+#11=IFCTRIANGULATEDFACESET(#10,$,.F.,((1,3,2),(1,4,3),(1,2,6),(1,6,5),(2,3,7),(2,7,6),(3,4,8),(3,8,7),(4,1,5),(4,5,8)),$);
+#12=IFCSHAPEREPRESENTATION(#5,'Body','Tessellation',(#11));
+#13=IFCPRODUCTDEFINITIONSHAPE($,$,(#12));
+#14=IFCBUILDINGELEMENTPROXY('0000000000000000000014',$,'Open cube',$,$,#7,#13,$,.NOTDEFINED.);
+#15=IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000015',$,$,$,(#14),#8);
+ENDSEC;
+END-ISO-10303-21;`;
+  const dialog = await openShell(page, { name: 'open.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from(step) });
+  await dialog.getByRole('spinbutton', { name: 'Maximum hole span (m)' }).fill('0');
+  await dialog.getByRole('button', { name: 'Generate preview' }).click();
+  await dialog.getByRole('button', { name: 'Repair holes' }).click();
+  await dialog.getByRole('checkbox', { name: 'Connect only the selected open edges' }).check();
+  const exporting = dialog.getByRole('button', { name: 'Export STL' });
+  const apply = dialog.getByRole('button', { name: 'Apply patch' });
+  const canvas = dialog.locator('canvas');
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error('CFD viewport has no dimensions.');
+  const pick = (x: number, y: number) => page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y);
+  await pick(.292, .302);
+  await pick(.758, .278);
+  await expect(dialog.getByText('Triangles to add · 1')).toBeVisible({ timeout: 20000 });
+  await page.screenshot({ path: info.outputPath('triangle-proposal.png') });
+  await apply.click();
+  await expect(dialog.getByText('Manual repairs')).toBeVisible({ timeout: 20000 });
+  await expect(exporting).toBeDisabled();
+  await pick(.646, .147);
+  await pick(.303, .16);
+  await expect(apply).toBeEnabled({ timeout: 20000 });
+  await apply.click();
+  await expect(exporting).toBeEnabled({ timeout: 20000 });
+  const [report] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save geometry report' }).click()]);
+  const { diagnostics } = JSON.parse(await readFile(await report.path(), 'utf8'));
+  expect(diagnostics).toMatchObject({ manualRepairs: 2, boundaryEdges: 0, watertight: true, volume: 8, outputTriangles: 12 });
 });

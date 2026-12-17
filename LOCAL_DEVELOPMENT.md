@@ -213,13 +213,16 @@ geometrii 3D, druga uruchamia serwer z limitem sześciu minut na zadanie CFD.
 W przypadku paczki ZIP rozpakuj nową wersję do osobnego folderu, wykonaj
 **SETUP_WINDOWS.cmd** i uruchom **START_WINDOWS.cmd**. CFD działa lokalnie bez AI.
 
-W **CFD → External shell** zaznacz modele. Opcja **Use visible elements and
-class filters** ogranicza zakres do widocznych elementów. Generator wybiera
-powierzchnie dostępne z zewnątrz i łata otwory na podstawie ich obrysów.
-Oryginalny model pozostaje bez zmian.
+W **CFD → External shell** sprawdź listę modeli. Na początku zaznaczone są
+widoczne modele. Program uwzględnia też ukryte elementy każdego zaznaczonego
+modelu. W razie potrzeby odczytuje geometrię z lokalnej pamięci przeglądarki
+(OPFS). Jeśli zgłosi niekompletne dane, ponownie otwórz plik źródłowy.
+Naprawy dotyczą wyłącznie powłoki w podglądzie. Plik IFC pozostaje bez zmian.
 
 | Ustawienie | Jak dobrać wartość |
 | --- | --- |
+| **Use visible elements and class filters** | Domyślnie wyłączone. Włącz, jeśli chcesz ograniczyć analizę do widocznych elementów, np. po wyizolowaniu budynku. |
+| **Skip detail classes such as furniture, services, stairs and railings** | Domyślnie włączone. Pomija m.in. meble, część instalacji, schody i balustrady. Zachowuje elementy `IfcMember` i `IfcBuildingElementProxy` niezależnie od rozmiaru. Wyłącz, jeśli w pomijanych klasach masz fragmenty elewacji. |
 | **Maximum hole span (m)** | Domyślnie 1 m, zakres 0–2 m. Program mierzy dłuższy bok najmniejszego prostokąta otaczającego otwór w płaszczyźnie jego krawędzi. Łatanie działa także bez opisów IFC. Ustaw wartość mniejszą od prześwitów istotnych dla przepływu. Zero wyłącza łatanie według rozmiaru i przybliżoną rekonstrukcję 3D. |
 | **Seal IFC windows and doors** | Domyślnie włączone. Dodatkowo zamyka otwory dopasowane do okien i drzwi IFC, nawet powyżej limitu. Po wyłączeniu szyby i drzwi mogą nadal blokować przepływ. |
 | **Allow 3D wrapping for complex meshes** | Domyślnie włączone. Pozwala przybliżyć kształt skomplikowanej bryły. Jeśli zależy Ci na zachowaniu źródłowych powierzchni z lokalnymi łatami, odznacz tę opcję. Przy przecinających się powierzchniach uzyskanie szczelnego wyniku może się wtedy nie udać. |
@@ -228,10 +231,43 @@ Kliknij **Generate preview**. Porównaj **Shell** i **Original** z tej samej
 kamery. Włącz **Show source edges** i obejrzyj z boku nachylenie elewacji,
 okapy i balkony. Przy komunikacie **Approximate 3D wrap** sprawdź szczególnie
 narożniki, przejazdy i dziedzińce. Rekonstrukcja może zaokrąglić krawędzie
-lub zamknąć wąski prześwit. Przez **Change settings** wrócisz do parametrów.
+lub zamknąć wąski prześwit. Bursztynowy komunikat **Separate closed surfaces**
+oznacza, że powłoka składa się z kilku rozłącznych części. Sprawdź, czy to
+osobne budynki, czy brakuje fragmentu elewacji. Porównaj liczbę trójkątów
+ukrytych przez filtry widoku i pominiętych przez filtr detali.
 
-Po pomyślnej kontroli szczelności, orientacji i samoprzecięć pobierz **Export STL**
-oraz **Save geometry report**. Współrzędne STL są w lokalnych metrach z osią Z
+### Ręczne łatanie otworów
+
+Jeśli chcesz samodzielnie wskazać wszystkie otwory do zamknięcia, przed
+wygenerowaniem podglądu ustaw **Maximum hole span (m)** na 0 i wyłącz
+**Seal IFC windows and doors**. Możesz też poprawić wynik automatycznej naprawy.
+
+1. W widoku **Shell** włącz **Repair holes**. Przeciągaj myszą, żeby obrócić
+   widok. Kliknij dwie krawędzie tego samego otworu w dowolnej kolejności.
+   Pomarańczowy kolor oznacza wolne krawędzie. Otwór na wylot w grubej ścianie
+   może nie mieć takich krawędzi. Wtedy wskaż krawędzie na styku lica i ościeża.
+   Jeśli chcesz uzupełnić tylko fragment otwartego brzegu, zaznacz
+   **Connect only the selected open edges**. Dwa sąsiednie odcinki wyznaczą
+   trójkąt. Kolejnymi kliknięciami możesz powiększyć łatę.
+2. Na różowo widać zaznaczenie, na zielono proponowaną łatę. Sprawdź ją
+   z obu stron. W razie potrzeby wskaż kolejne krawędzie, maksymalnie 256.
+   Ponowne kliknięcie usuwa krawędź z zaznaczenia. **Clear selection** kasuje
+   całe zaznaczenie i propozycję.
+3. Kliknij **Apply patch**. W przypadku otworu przelotowego program zamknie
+   oba lica i usunie powierzchnie ościeża. Przy niepełnym obrysie może
+   połączyć wskazane krawędzie. Po każdej zmianie sprawdzi całą siatkę.
+4. **Undo patch** cofa ostatnią łatę. Możesz cofnąć do ośmiu kroków, mniej
+   przy dużych siatkach ze względu na limit pamięci. **Change settings**
+   przywraca formularz i usuwa podgląd wraz z historią napraw.
+
+Ręczne łatanie obsługuje podglądy do miliona trójkątów. Przy niejednoznacznym
+obrysie lub kolizji spróbuj wskazać inne krawędzie tego samego otworu.
+
+### Eksport powłoki
+
+Przed zapisem zatwierdź łatę lub wyczyść zaznaczenie. Po pomyślnej kontroli
+szczelności, orientacji i samoprzecięć kliknij **Export STL** oraz
+**Save geometry report**. Współrzędne STL są w lokalnych metrach z osią Z
 do góry. Raport JSON zawiera początek układu i wyniki kontroli. Możesz go
 zapisać również wtedy, gdy walidacja blokuje eksport STL. Obszar przepływu
 i siatkę objętościową przygotuj w narzędziu CFD.

@@ -106,12 +106,21 @@ pod ścieżką wskazaną przez `GBXML_XSD`.
 
 ## 4. Powłoka zewnętrzna CFD
 
-[Adapter źródeł](../../apps/viewer/src/lib/cfd) pobiera trójkąty z załadowanych
-modeli, uwzględnia położenia w federacji i opcjonalnie filtry widoczności.
-Przekazuje je binarnie do lokalnego procesu Python. [Przygotowanie powierzchni](../../tools/sustainability/cfd_source.py)
-pomija m.in. meble, instalacje i drobne elementy zastępcze. Raport podaje
-liczbę pominiętych trójkątów według klasy IFC. Ściany i połacie dachu
-trafiają do analizy niezależnie od nachylenia i pola rzutu na płaszczyznę XY.
+[Adapter źródeł](../../apps/viewer/src/lib/cfd) pobiera trójkąty z zaznaczonych
+modeli i uwzględnia położenia w federacji. Po szybkim otwarciu z pamięci
+podręcznej odczytuje siatki z lokalnego magazynu przeglądarki (OPFS).
+Nowa geometria edytowanego elementu zastępuje jego zapisane części. Jeśli
+brakuje oczekiwanych elementów, adapter zatrzymuje analizę i wskazuje potrzebę
+ponownego otwarcia pliku. Dane trafiają binarnie do lokalnego procesu Pythona.
+
+Filtry działają niezależnie. Domyślnie `visibleOnly` jest wyłączone, więc ukryte
+elementy zaznaczonych modeli też trafiają do analizy. [Filtr detali](../../tools/sustainability/cfd_source.py)
+(`filterDetails`, domyślnie włączony) pomija wyłącznie klasy o prefiksach z listy
+`EXCLUDED`, m.in. meble, część instalacji, schody i balustrady. Zachowuje
+`IfcMember` i `IfcBuildingElementProxy` bez względu na rozmiar. Podgląd pokazuje
+osobno liczbę trójkątów ukrytych przez filtry widoku i odrzuconych przez filtr
+detali. Raport podaje pominięcia filtra detali według klasy IFC. Nachylenie
+ściany ani pole rzutu na płaszczyznę XY nie decydują o jej odrzuceniu.
 
 [Naprawa otworów](../../tools/sustainability/cfd_patches.py) zaczyna się od
 zidentyfikowania otwartych krawędzi. Otwór na wylot w grubej przegrodzie
@@ -142,10 +151,34 @@ rozpiętość jest wartością docelową. Narożniki mogą się zaokrąglić, a 
 prześwity zamknąć. Rekonstrukcję można wyłączyć osobno. Rozpiętość równa zero
 wyłącza ją wraz z łataniem według rozmiaru.
 
+[Ręczna naprawa](../../tools/sustainability/cfd_manual.py) działa wyłącznie
+na siatce bieżącego podglądu. Po wybraniu **Repair holes** i wskazaniu od 2
+do 256 krawędzi viewer wysyła siatkę i pary indeksów wierzchołków do `/v1/cfd`
+z operacją `propose`. Otrzymuje trójkąty łaty i numery trójkątów do usunięcia.
+Program śledzi wolny brzeg lub parę wewnętrznych obrysów po obu stronach
+przegrody. W drugim przypadku zamyka oba lica i usuwa łączące je powierzchnie
+ościeża. Jeżeli brakuje pełnego płaskiego obrysu, może połączyć jeden lub
+dwa ciągi wolnych krawędzi. Tryb **Connect only the selected open edges**
+ogranicza łatę do tych ciągów nawet przy pełnym obrysie. Na powłoce z 3D
+wrappingu [dodatkowy test](../../tools/sustainability/cfd_wrapped.py)
+rozpoznaje ościeże po kierunkach trójkątów, głębokości i pokryciu obu obrysów.
+Łata korzysta z istniejących wierzchołków 3D.
+Limit automatycznego łatania według rozpiętości tu nie obowiązuje.
+
+**Clear selection** odrzuca propozycję. **Apply patch** zleca operację
+`repair`, która ponownie wyznacza łatę i sprawdza całą zmienioną siatkę.
+**Undo patch** przywraca siatkę wraz z wynikami kontroli. Historia obejmuje
+do ośmiu kroków w ramach limitu pamięci i znika po zamknięciu podglądu.
+Ręczna naprawa obsługuje podglądy do miliona trójkątów. Nie zmienia IFC.
+
 [Walidacja](../../tools/sustainability/cfd.py) po zaokrągleniu do precyzji STL
 sprawdza krawędzie, otoczenie wierzchołków, orientację, dodatnią objętość,
-trójkąty zdegenerowane i samoprzecięcia. Wynik negatywny blokuje STL.
-Raport JSON zawiera początek układu, metodę, liczbę napraw i wyniki kontroli.
+trójkąty zdegenerowane i samoprzecięcia. Bursztynowe ostrzeżenie o rozłącznych
+powłokach wymaga porównania z oryginałem. Osobne budynki mogą być poprawnym
+wynikiem, ale podobny efekt daje brak fragmentu elewacji. Samo ostrzeżenie
+nie blokuje STL. Przed zapisem trzeba zatwierdzić łatę lub wyczyścić zaznaczenie.
+Jeśli walidacja wykryje błąd, nadal można pobrać raport JSON z początkiem
+układu, metodą, liczbą napraw i wynikami kontroli.
 Po aktualizacji trzeba [zainstalować zależności i ponownie uruchomić serwer](../../LOCAL_DEVELOPMENT.md).
 [Opis algorytmu i limitów](../../tools/sustainability/CFD.md) zawiera też
 metodę porównania nachylenia ścian w modelu i wyeksportowanym STL.

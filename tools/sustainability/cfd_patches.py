@@ -13,10 +13,10 @@ PLANE_ERROR = .002
 FILLINGS = {"IfcWindow", "IfcWindowStandardCase", "IfcDoor", "IfcDoorStandardCase"}
 
 
-def frame(vertices):
+def frame(vertices, tolerance=PLANE_ERROR):
     center = vertices.mean(axis=0)
     axes = np.linalg.svd(vertices - center, full_matrices=False)[2]
-    if np.max(np.abs((vertices - center) @ axes[-1])) > PLANE_ERROR:
+    if np.max(np.abs((vertices - center) @ axes[-1])) > tolerance:
         return None
     return (vertices - center) @ axes[:2].T
 

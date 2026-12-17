@@ -38,7 +38,17 @@ def run(route, options, payload):
         return build(json.loads(payload))
     if route == "/v1/cfd":
         from cfd import build, decode
-        return build(decode(payload))
+        data = decode(payload)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid CFD record.")
+        if "operation" not in data:
+            return build(data)
+        from cfd_manual import propose, repair
+        if data["operation"] == "propose":
+            return propose(data)
+        if data["operation"] == "repair":
+            return repair(data)
+        raise ValueError("Unknown CFD mesh operation.")
     raise ValueError("Unknown job.")
 
 
