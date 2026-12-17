@@ -96,6 +96,13 @@ test('Plan accepts typed grid spacing and selects an axis by its label', async (
   await expect(canvas.locator('[data-plan-grid-selected]')).toHaveCount(8);
   await expect(canvas.locator('[data-plan-handle="move"]')).toHaveCount(1);
   await expect(canvas.locator('[data-plan-grid-dimension="U"]')).toHaveCount(3);
+  const bays = canvas.locator('[data-plan-grid-dimension="U"]');
+  await bays.first().getByRole('button').click();
+  const spacing = bays.first().getByRole('textbox');
+  await spacing.fill('3,5');
+  await spacing.press('Enter');
+  await expect(canvas.getByRole('alert')).toHaveCount(0);
+  await expect(bays.getByRole('button')).toHaveText(['3.5 m', '4.5 m', '2 m']);
   await canvas.screenshot({ path: info.outputPath('grid-selected.png') });
   const grip = await canvas.locator('[data-plan-handle="move"] rect').boundingBox();
   if (!grip) throw new Error('Missing grid move handle');

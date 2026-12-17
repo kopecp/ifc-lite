@@ -12,13 +12,16 @@ import type { GridBayDimension } from './plan-design-grid';
 registerEnglish(planGridEn);
 
 /** Bay dimensions share the plan's metre projection; offset and text stay screen sized. */
-export function GridDimensionLayer({ dimensions, toScreen, onSpacing }: {
+export function GridDimensionLayer({ dimensions, toScreen, onSpacing, onBaySpacing }: {
   dimensions: readonly GridBayDimension[];
   toScreen: (point: Vec2) => readonly [number, number];
   onSpacing?: (family: GridBayDimension['family'], metres: number) => void;
+  onBaySpacing?: (bay: GridBayDimension, metres: number) => string | null;
 }) {
   const { t, locale } = useTranslation();
   const [editing, setEditing] = useState<string | null>(null);
+  const [error, setError] = useState<{ key: string; message: string } | null>(null);
+  const editable = Boolean(onSpacing || onBaySpacing);
   return <g data-plan-layer="grid-dimensions" className="stroke-overlay-accent" strokeWidth={0.75} pointerEvents="none">
     {dimensions.map(dimension => {
       const a = toScreen(dimension.a), b = toScreen(dimension.b);
@@ -31,20 +34,28 @@ export function GridDimensionLayer({ dimensions, toScreen, onSpacing }: {
       const distance = formatLocaleNumber(locale, dimension.metres, { maximumFractionDigits: 3 });
       const shown = t('planGrid.distance', { distance });
       const label = t('planGrid.dimension', { from: dimension.fromTag, to: dimension.toTag, distance });
+      const editLabel = onBaySpacing ? t('planGrid.bayEdit', { from: dimension.fromTag, to: dimension.toTag }) : t('planGrid.spacingEdit', { family: dimension.family });
       return <g key={dimension.key} data-plan-grid-dimension={dimension.family}>
         <title>{label}</title>
         <path d={`M${a[0] + ox * 16} ${a[1] + oy * 16}L${p[0] + ox * 5} ${p[1] + oy * 5}M${b[0] + ox * 16} ${b[1] + oy * 16}L${q[0] + ox * 5} ${q[1] + oy * 5}M${p[0]} ${p[1]}L${q[0]} ${q[1]}`} />
-        <foreignObject x={x - 37} y={y - 11} width={74} height={24} className="overflow-visible" pointerEvents={onSpacing ? 'auto' : 'none'}
+        <foreignObject x={x - 37} y={y - 11} width={74} height={24} className="overflow-visible" pointerEvents={editable ? 'auto' : 'none'}
           onPointerDown={event => event.stopPropagation()} onPointerMove={event => event.stopPropagation()}
           onPointerUp={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
-          {onSpacing && editing === dimension.key ? <GridSpacingInput value={dimension.metres}
-            label={t('planGrid.spacingEdit', { family: dimension.family })}
-            onApply={value => { onSpacing(dimension.family, value); setEditing(null); }} onCancel={() => setEditing(null)} />
-            : onSpacing ? <button type="button" className="h-6 w-full rounded border border-overlay-accent bg-background px-1 text-2xs text-foreground tabular-nums"
-              aria-label={t('planGrid.spacingEdit', { family: dimension.family })} title={label}
-              onClick={() => setEditing(dimension.key)}>{shown}</button>
+          {editable && editing === dimension.key ? <GridSpacingInput value={dimension.metres}
+            label={editLabel}
+            onApply={value => {
+              const message = onBaySpacing?.(dimension, value);
+              onSpacing?.(dimension.family, value);
+              setError(message ? { key: dimension.key, message } : null); setEditing(null);
+            }} onCancel={() => setEditing(null)} />
+            : editable ? <button type="button" className="h-6 w-full rounded border border-overlay-accent bg-background px-1 text-2xs text-foreground tabular-nums"
+              aria-label={editLabel} title={`${label}. ${editLabel}`}
+              onClick={() => { setError(null); setEditing(dimension.key); }}>{shown}</button>
               : <span className="block rounded bg-background px-1 text-center text-2xs text-foreground tabular-nums">{shown}</span>}
         </foreignObject>
+        {error?.key === dimension.key && <foreignObject x={x - 150} y={y + 18} width={300} height={100}>
+          <p role="alert" className="rounded border bg-background p-2 text-xs text-destructive">{error.message}</p>
+        </foreignObject>}
       </g>;
     })}
   </g>;

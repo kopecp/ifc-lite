@@ -52,7 +52,7 @@ import { PlanHeader } from './PlanHeader';
 import { usePlanGridAxes } from './usePlanGridAxes';
 import { DesignGridLayer, gridLabelRadius } from './DesignGridLayer';
 import { designGridDimensions, pickDesignGrid } from './plan-design-grid';
-import { GridDimensionLayer } from './GridDimensionLayer';
+import { PlanGridBayLayer } from './PlanGridBayLayer';
 import { PlanGridFields } from './PlanGridFields';
 import { PlanReferenceLayer, usePlanReferences } from './PlanReferenceLayer';
 import { CutLayer, GhostLayer, GridLayer, HighlightLayer, SnapLayer, toScreen } from './PlanLayers';
@@ -317,7 +317,7 @@ export function PlanView({ layout, headerHost, hidden = false }: { layout: Model
               <CutLayer fit={fit} polygons={cut.polygons} lines={cut.lines} axes={axes} />
               <HighlightLayer fit={fit} polygons={cut.polygons} selected={selected} hovered={hovered} />
               {!commandOnPlane && <HandleLayer fit={fit} handles={handles} active={hoveredHandle} />}
-              {!commandOnPlane && <GridDimensionLayer dimensions={gridDimensions} toScreen={project} />}
+              {!commandOnPlane && <PlanGridBayLayer dimensions={gridDimensions} toScreen={project} />}
               {commandOnPlane && <GhostLayer fit={fit} footprints={footprints} />}
               {commandOnPlane && Plan && ctx && <Plan gesture={gesture} ctx={ctx} toScreen={project} />}
               {commandOnPlane && <SnapLayer fit={fit} snap={runtime.snap} />}

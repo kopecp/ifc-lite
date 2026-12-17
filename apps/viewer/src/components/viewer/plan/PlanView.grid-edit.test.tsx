@@ -10,7 +10,7 @@ import { act } from 'react';
 import { useViewerStore } from '@/store';
 import { toGlobalIdFromModels } from '@/store/globalId';
 import { fixture, MODEL, STOREY } from '@/test/bonsai-plan-grid-fixture';
-import { cleanup, click, press, type } from '@/test/render';
+import { cleanup, click, press, type, advance } from '@/test/render';
 import '@/lib/commands/modeling/builtin';
 import { getCommandRuntime } from '@/lib/commands/modeling/runtime';
 import { setRequestRemesh } from '@/lib/commands/modeling/transaction';
@@ -42,6 +42,94 @@ const axes = () => {
 };
 
 afterEach(() => { cleanup(); useViewerStore.getState().exitModelWorkspace(); });
+
+for (const count of [1, 2] as const) it(`editing a placed grid bay moves one axis in native units with Undo, Redo and IFC export (${count} models)`, async () => {
+  const { ui, made } = await fixture(count, { millimetres: true, rotatedStorey: true });
+  act(() => useViewerStore.getState().setSelectedEntityId(toGlobalIdFromModels(useViewerStore.getState().models, MODEL, made.expressId)));
+  const before = axes();
+  const button = ui.querySelector('[data-plan-grid-dimension="U"] button');
+  assert.ok(button);
+  assert.match(button.getAttribute('aria-label')!, /keeping .* fixed/);
+  click(button);
+  const input = ui.querySelector<HTMLInputElement>('[data-plan-grid-dimension="U"] input')!;
+  type(input, '3,5'); press(input, 'Enter');
+  await advance(100);
+  assert.equal(ui.querySelector('[role="alert"]')?.textContent ?? '', '');
+  const after = axes(), changed = after.filter((axis, index) => JSON.stringify(axis) !== JSON.stringify(before[index]));
+  assert.equal(changed.length, 1, 'one axis changes; its neighbour and all other axes remain fixed');
+  assert.deepEqual(after.map(axis => axis.axisId), before.map(axis => axis.axisId));
+  assert.ok([...ui.querySelectorAll('[data-plan-grid-dimension="U"] title')].some(node => /3[.,]5 m/.test(node.textContent ?? '')));
+  const state = useViewerStore.getState();
+  act(() => state.undo(MODEL)); assert.deepEqual(axes(), before);
+  act(() => state.redo(MODEL)); assert.deepEqual(axes(), after);
+  const { StepExporter } = await import('@ifc-lite/export');
+  const { IfcParser } = await import('@ifc-lite/parser');
+  const { extractGridAxesForStorey } = await import('@ifc-lite/create');
+  const exported = new StepExporter(state.models.get(MODEL)!.ifcDataStore!, state.mutationViews.get(MODEL)).export({ schema: 'IFC4' });
+  const parsed = await new IfcParser().parseColumnar(exported.content.slice().buffer, { disableWorkerScan: true });
+  const reloaded = extractGridAxesForStorey(parsed, STOREY).axes;
+  assert.deepEqual(reloaded.map(axis => rounded([...axis.a, ...axis.b])), after.map(axis => rounded([...axis.a, ...axis.b])));
+});
+
+it('placed grid bay refuses dependent columns without recording edits', async () => {
+  const { ui, made } = await fixture(1);
+  act(() => useViewerStore.getState().setSelectedEntityId(made.expressId));
+  const { addColumnOnGridToStore, resolveSpatialAnchor } = await import('@ifc-lite/create');
+  const { modelEditTarget, recordModellingEdit } = await import('@/store/slices/mutation-modelling-records');
+  const target = modelEditTarget(useViewerStore.getState(), MODEL)!;
+  act(() => recordModellingEdit(useViewerStore, MODEL, (_methods, draft) => addColumnOnGridToStore(draft, target.dataStore,
+    resolveSpatialAnchor(target.dataStore, STOREY, draft.getMutationView()),
+    { Position: [100, 200, 0], Width: 0.3, Depth: 0.3, Height: 3 },
+    { GridId: made.expressId, IntersectingAxes: [made.build.uAxisIds[0], made.build.vAxisIds[0]] })));
+  const before = axes(), history = useViewerStore.getState().undoStacks.get(MODEL)?.length;
+  click(ui.querySelector('[data-plan-grid-dimension="U"] button')!);
+  const input = ui.querySelector<HTMLInputElement>('[data-plan-grid-dimension="U"] input')!;
+  type(input, '3'); press(input, 'Enter');
+  assert.match(ui.querySelector('[role="alert"]')!.textContent!, /dependent elements/);
+  assert.deepEqual(axes(), before);
+  assert.equal(useViewerStore.getState().undoStacks.get(MODEL)?.length, history);
+});
+
+it('placed grid bay refuses imported grids without recording edits', async () => {
+  const imported = await fixture(1, { reload: true });
+  act(() => useViewerStore.getState().setSelectedEntityId(imported.made.expressId));
+  click(imported.ui.querySelector('[data-plan-grid-dimension="U"] button')!);
+  const importedInput = imported.ui.querySelector<HTMLInputElement>('[data-plan-grid-dimension="U"] input')!;
+  type(importedInput, '3'); press(importedInput, 'Enter');
+  assert.match(imported.ui.querySelector('[role="alert"]')!.textContent!, /created in this editing session/);
+});
+
+it('grid bay rejects crossing another axis, shared FootPrint curves and a read-only collaboration role atomically', async () => {
+  await fixture(1);
+  const { addGridIn } = await import('@/store/slices/mutation-curtain-grid');
+  const { rectangularGridAxes } = await import('@ifc-lite/create');
+  const { designGridDimensions } = await import('./plan-design-grid');
+  const { editGridBay } = await import('./plan-grid-bay-edit');
+  const { recordModellingEdit } = await import('@/store/slices/mutation-modelling-records');
+  const made = addGridIn(useViewerStore, MODEL, STOREY, rectangularGridAxes({ UOffsets: [0, 2, 4], VOffsets: [0, 3] }));
+  assert.ok('expressId' in made);
+  act(() => useViewerStore.getState().setSelectedEntityId(made.expressId));
+  const bay = designGridDimensions(axes().filter(axis => axis.gridId === made.expressId)).find(item => item.family === 'U')!;
+  const before = axes();
+  let history = useViewerStore.getState().undoStacks.get(MODEL)?.length;
+  assert.match(editGridBay(bay, 5)!, /cross its next neighbour/);
+  assert.deepEqual(axes(), before);
+  assert.equal(useViewerStore.getState().undoStacks.get(MODEL)?.length, history);
+  const canEdit = useViewerStore.getState().canCollabEdit;
+  try {
+    useViewerStore.setState({ canCollabEdit: () => false });
+    assert.ok(editGridBay(bay, 1));
+    assert.equal(useViewerStore.getState().undoStacks.get(MODEL)?.length, history);
+  } finally { useViewerStore.setState({ canCollabEdit: canEdit }); }
+  recordModellingEdit(useViewerStore, MODEL, (_methods, draft) => {
+    const curve = draft.getNewEntity(bay.toAxisId)!.attributes[1];
+    draft.addEntity('IfcGeometricCurveSet', [[curve]]);
+  });
+  history = useViewerStore.getState().undoStacks.get(MODEL)?.length;
+  assert.match(editGridBay(bay, 1)!, /shared with other entities/);
+  assert.deepEqual(axes(), before);
+  assert.equal(useViewerStore.getState().undoStacks.get(MODEL)?.length, history);
+});
 
 for (const count of [1, 2] as const) it(`Plan selects and moves a real grid with ${count} model(s), preserving IFC axes and Undo`, async () => {
   // Regression: Plan previously picked only cut polygons, so the line-only IfcGrid was unreachable.

@@ -37,6 +37,9 @@ export function designGridCentre(axes: readonly PlanGridAxis[]): Vec2 | null {
 
 export interface GridBayDimension {
   key: string;
+  gridId: number;
+  fromAxisId: number;
+  toAxisId: number;
   family: GridAxisSegment['family'];
   fromTag: string;
   toTag: string;
@@ -73,7 +76,8 @@ export function designGridDimensions(axes: readonly PlanGridAxis[]): GridBayDime
     for (let i = 1; i < sorted.length; i++) {
       const a = sorted[i - 1], b = sorted[i], metres = b.offset - a.offset;
       if (metres < 1e-8) continue;
-      dimensions.push({ key: `${key}:${a.axis.axisId}:${b.axis.axisId}`, family: first.family,
+      dimensions.push({ key: `${key}:${a.axis.axisId}:${b.axis.axisId}`, gridId: first.gridId,
+        fromAxisId: a.axis.axisId, toAxisId: b.axis.axisId, family: first.family,
         fromTag: a.axis.AxisTag, toTag: b.axis.AxisTag, a: at(a.offset), b: at(b.offset),
         outward: [-u[0], -u[1]], metres });
     }
