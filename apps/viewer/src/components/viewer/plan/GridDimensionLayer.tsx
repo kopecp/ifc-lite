@@ -1,7 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { formatLocaleNumber } from '@/i18n/intlFormat';
 import { registerEnglish } from '@/i18n/registry';
@@ -50,19 +50,22 @@ export function GridDimensionLayer({ dimensions, toScreen, onSpacing }: {
   </g>;
 }
 
+function selectSpacing(input: HTMLInputElement | null) {
+  input?.focus();
+  input?.select();
+}
+
 function GridSpacingInput({ value, label, onApply, onCancel }: {
   value: number; label: string; onApply: (value: number) => void; onCancel: () => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(String(Number(value.toFixed(6))));
   const [invalid, setInvalid] = useState(false);
-  useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   function apply() {
     const next = Number(text.trim().replace(',', '.'));
     if (!text.trim() || !Number.isFinite(next) || next <= 0) { setInvalid(true); return; }
     onApply(next);
   }
-  return <input ref={input} type="text" inputMode="decimal" aria-label={label} aria-invalid={invalid}
+  return <input ref={selectSpacing} type="text" inputMode="decimal" aria-label={label} aria-invalid={invalid}
     className="h-6 w-full rounded border border-overlay-accent bg-background px-1 text-center text-xs text-foreground aria-invalid:border-destructive"
     value={text} onChange={event => { setText(event.currentTarget.value); setInvalid(false); }}
     onBlur={onCancel} onKeyDown={event => {

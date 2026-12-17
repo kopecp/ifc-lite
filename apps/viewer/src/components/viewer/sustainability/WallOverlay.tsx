@@ -1,7 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from '@/i18n';
 import { capturePointer } from '@/lib/pointer-capture';
 import { adjustWall, outline, type Handle, type Point, type Proposal, type SheetSize } from '@/lib/sustainability/review-geometry';
@@ -29,14 +29,14 @@ function relative(event: PointerEvent, element: SVGSVGElement): Point {
 
 export function WallOverlay({ canvas, size, walls, active, onFocus, onEdit }: Props) {
   const { t } = useTranslation();
-  const bitmap = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const [zoom, setZoom] = useState(100);
   const [show, setShow] = useState(true);
   const { width, height } = canvas;
-  useEffect(() => {
+  const attachPage = useCallback((host: HTMLDivElement | null) => {
+    if (!host) return;
     canvas.className = 'block w-full';
-    bitmap.current?.replaceChildren(canvas);
+    host.replaceChildren(canvas);
     return () => canvas.remove();
   }, [canvas]);
 
@@ -95,7 +95,7 @@ export function WallOverlay({ canvas, size, walls, active, onFocus, onEdit }: Pr
     </div>
     <div className="max-h-[51dvh] overflow-auto rounded-lg border bg-muted">
       <div className="relative" style={{ width: zoom + '%' }}>
-        <div ref={bitmap} />
+        <div ref={attachPage} />
         {show && <svg aria-hidden="true" className="absolute inset-0 h-full w-full select-none"
           viewBox={`0 0 ${width} ${height}`} onPointerMove={move}
           onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}>
