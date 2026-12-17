@@ -1,6 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { hasWallHatching } from './detect-wall-hatching';
 
 /** Local raster heuristic. Its output needs visual review before IFC authoring. */
 export interface DetectedWall {
@@ -50,6 +51,7 @@ const MAX_BANDS = 12_000;
 const MAX_PAIR_CHECKS_PER_AXIS = 100_000;
 const MAX_CANDIDATES_PER_AXIS = 2_000;
 const MAX_WALLS = 200;
+const MAX_HATCH_CHECKS_PER_AXIS = 1_000;
 const centre = (band: Band): number => (band.first + band.last) / 2;
 const quality = (band: Band): number => band.quality / (band.last - band.first);
 const overlap = (a: Band | Candidate, b: Band | Candidate): number => Math.max(0, Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo));
@@ -149,7 +151,8 @@ function collectBands(mask: Uint8Array, width: number, height: number, horizonta
 }
 
 function candidatesFromBands(bands: Band[], horizontal: boolean, minLength: number,
-  minThickness: number, maxThickness: number, candidates: Candidate[], budget: Budget): void {
+  minThickness: number, maxThickness: number, candidates: Candidate[], budget: Budget,
+  raster: { mask: Uint8Array; width: number; height: number }): void {
   const add = (candidate: Candidate) => {
     // Very short, wide marks are more often symbols or text than wall runs.
     if (candidate.hi - candidate.lo < Math.max(minLength, candidate.thickness * 3)) return false;
@@ -160,6 +163,32 @@ function candidatesFromBands(bands: Band[], horizontal: boolean, minLength: numb
     candidates.push(candidate);
     return true;
   };
+  // A wide hatched core takes precedence over its thin finish strips. Require
+  // interior diagonal evidence, so empty spaces between adjacent walls survive.
+  const faces = bands.filter(band => band.last - band.first <= Math.max(3, maxThickness * 0.25)
+    && quality(band) >= 0.8).sort((a, b) => centre(a) - centre(b));
+  let hatchChecks = 0;
+  for (let i = 0; i < faces.length; i++) {
+    for (let j = i + 1; j < faces.length; j++) {
+      if (++budget.pairChecks > MAX_PAIR_CHECKS_PER_AXIS) { budget.truncated = true; break; }
+      const first = faces[i], second = faces[j];
+      const thickness = centre(second) - centre(first);
+      if (thickness > maxThickness) break;
+      const lo = Math.max(first.lo, second.lo), hi = Math.min(first.hi, second.hi);
+      if (thickness < Math.max(6, minThickness) || hi - lo < Math.max(minLength, thickness * 3)
+        || hi - lo < Math.min(first.hi - first.lo, second.hi - second.lo) * 0.8) continue;
+      if (++hatchChecks > MAX_HATCH_CHECKS_PER_AXIS) { budget.truncated = true; break; }
+      if (hasWallHatching(raster.mask, raster.width, raster.height, horizontal, lo, hi, first.last, second.first)) {
+        add({ horizontal, lo, hi, centre: (centre(first) + centre(second)) / 2, thickness, score: 0.97 });
+      }
+    }
+    if (hatchChecks > MAX_HATCH_CHECKS_PER_AXIS || budget.pairChecks > MAX_PAIR_CHECKS_PER_AXIS) break;
+  }
+  const hatched = candidates.slice().sort((a, b) => b.thickness - a.thickness);
+  candidates.length = 0;
+  for (const candidate of hatched) {
+    if (!candidates.some(other => encloses(other, candidate))) candidates.push(candidate);
+  }
   for (const band of bands) {
     const thickness = band.last - band.first;
     if (band.hits >= 2 && thickness >= minThickness && thickness <= maxThickness && quality(band) >= 0.8) {
@@ -216,6 +245,7 @@ function uniqueCandidates(candidates: Candidate[], budget: Budget): Candidate[] 
     || Number(b.horizontal) - Number(a.horizontal) || a.centre - b.centre || a.lo - b.lo);
   const accepted: Candidate[] = [];
   for (const candidate of candidates) {
+    if (accepted.some(other => other.score === 0.97 && encloses(other, candidate))) continue;
     if (accepted.some(other => other.horizontal === candidate.horizontal
       && Math.abs(other.centre - candidate.centre) <= Math.max(1, Math.min(other.thickness, candidate.thickness) * 0.4)
       && overlap(other, candidate) >= 0.8 * Math.min(other.hi - other.lo, candidate.hi - candidate.lo))) continue;
@@ -226,6 +256,13 @@ function uniqueCandidates(candidates: Candidate[], budget: Budget): Candidate[] 
     accepted.push(candidate);
   }
   return accepted;
+}
+
+function encloses(outer: Candidate, inner: Candidate): boolean {
+  return outer.horizontal === inner.horizontal
+    && inner.centre - inner.thickness / 2 >= outer.centre - outer.thickness / 2 - 2
+    && inner.centre + inner.thickness / 2 <= outer.centre + outer.thickness / 2 + 2
+    && overlap(outer, inner) >= (inner.hi - inner.lo) * 0.8;
 }
 
 /** Join nearby perpendicular ends at their axis intersection, including T ends. */
@@ -274,7 +311,8 @@ export function detectWalls(input: DetectionInput): { walls: DetectedWall[]; tru
     const axisBudget: Budget = { truncated: false, pairChecks: 0 };
     const axisCandidates: Candidate[] = [];
     const bands = collectBands(mask, input.width, input.height, horizontal, minLength, gap, axisBudget);
-    candidatesFromBands(bands, horizontal, minLength, minThickness, maxThickness, axisCandidates, axisBudget);
+    candidatesFromBands(bands, horizontal, minLength, minThickness, maxThickness, axisCandidates, axisBudget,
+      { mask, width: input.width, height: input.height });
     candidates.push(...axisCandidates);
     budget.truncated ||= axisBudget.truncated;
   }

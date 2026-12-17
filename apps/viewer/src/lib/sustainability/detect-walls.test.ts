@@ -31,6 +31,18 @@ function shapes(walls: readonly Shape[]): Shape[] {
     a.a[1] - b.a[1] || a.a[0] - b.a[0] || a.b[1] - b.b[1] || a.b[0] - b.b[0]);
 }
 
+/** Diagonal masonry infill with independent outside finish lines. */
+function hatchedWall(input: DetectionInput, horizontal: boolean, lo: number, hi: number, first: number, last: number): void {
+  for (let across = first; across <= last; across++) {
+    for (let along = lo; along < hi; along++) {
+      if (across === first || across === last || across === first + 3 || across === last - 3
+        || (across > first + 3 && across < last - 3 && (along + across) % 9 === 0)) {
+        paint(input, horizontal ? along : across, horizontal ? across : along, 1, 1);
+      }
+    }
+  }
+}
+
 function expectWalls(input: DetectionInput, expected: Shape[]): DetectedWall[] {
   const result = detectWalls(input);
   assert.equal(result.truncated, false, 'small fixtures must complete without reaching a work limit');
@@ -42,6 +54,36 @@ function expectWalls(input: DetectionInput, expected: Shape[]): DetectedWall[] {
 }
 
 describe('Sustainability raster wall proposals', () => {
+  for (const horizontal of [true, false]) {
+    it(`uses the full ${horizontal ? 'horizontal' : 'vertical'} hatched core and finish faces instead of narrow finish strips`, () => {
+      const input = raster(256, 256, { minThickness: 0.02, maxThickness: 0.4 });
+      hatchedWall(input, horizontal, 20, 220, 40, 70);
+      expectWalls(input, [horizontal
+        ? { a: [20, 55.5], b: [220, 55.5], thickness: 0.3 }
+        : { a: [55.5, 20], b: [55.5, 220], thickness: 0.3 }]);
+    });
+  }
+
+  it('keeps neighbouring hatched walls separate across a white gap', () => {
+    const input = raster(256, 256, { minThickness: 0.02, maxThickness: 0.8 });
+    hatchedWall(input, true, 20, 220, 30, 50);
+    hatchedWall(input, true, 20, 220, 80, 100);
+    expectWalls(input, [
+      { a: [20, 40.5], b: [220, 40.5], thickness: 0.2 },
+      { a: [20, 90.5], b: [220, 90.5], thickness: 0.2 },
+    ]);
+  });
+
+  it('does not interpret stair treads between rails as diagonal masonry infill', () => {
+    const input = raster(256, 256, { minThickness: 0.02, maxThickness: 0.4 });
+    for (const y of [40, 43, 67, 70]) paint(input, 20, y, 200, 1);
+    for (let x = 25; x < 220; x += 9) paint(input, x, 44, 1, 23);
+    expectWalls(input, [
+      { a: [20, 42], b: [220, 42], thickness: 0.03 },
+      { a: [20, 69], b: [220, 69], thickness: 0.03 },
+    ]);
+  });
+
   for (const horizontal of [true, false]) {
     it(`locates a filled ${horizontal ? 'horizontal' : 'vertical'} band in pixels and measures its metric thickness`, () => {
       const input = raster();
