@@ -25,6 +25,12 @@ test('IFC building → validated exterior CFD surface → metric STL', async ({ 
   const dialog = page.getByRole('region', { name: 'External CFD shell' });
   await dialog.getByRole('spinbutton', { name: 'Simplification tolerance (m)' }).fill('0.05');
   await dialog.getByRole('spinbutton', { name: 'Gap tolerance (m)' }).fill('0.1');
+  const automatic = dialog.getByRole('checkbox', { name: 'Automatic area filter' });
+  await expect(automatic).toBeChecked();
+  if (!process.env.IFC_LITE_CFD_FIXTURE) {
+    await automatic.uncheck();
+    await dialog.getByRole('spinbutton', { name: 'Minimum projected area' }).fill('0.01');
+  }
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('cfd-model.png') });
   await dialog.getByRole('button', { name: 'Generate preview' }).click();
@@ -61,6 +67,8 @@ test('IFC building → validated exterior CFD surface → metric STL', async ({ 
   await report.saveAs(info.outputPath('cfd-output.json'));
   await writeFile(info.outputPath('diagnostics.json'), JSON.stringify(metadata.diagnostics, null, 2));
   expect(metadata.diagnostics.algorithm).toBe('planar-envelope');
+  expect(metadata.diagnostics.automaticPlaneArea).toBe(Boolean(process.env.IFC_LITE_CFD_FIXTURE));
+  if (!process.env.IFC_LITE_CFD_FIXTURE) expect(metadata.diagnostics.minimumPlaneArea).toBe(0.01);
   expect(metadata.diagnostics.sourcePlanes).toBeGreaterThan(0);
   expect(metadata.diagnostics.watertight).toBe(true);
   expect(metadata.diagnostics.boundaryEdges).toBe(0);

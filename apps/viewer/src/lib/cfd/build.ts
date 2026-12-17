@@ -18,6 +18,8 @@ export async function buildCfdShell(source: CfdSource, signal: AbortSignal): Pro
     || result.indices.some(i => !Number.isInteger(i) || i < 0 || i >= result.positions.length / 3)
     || !numbers(result.origin) || result.origin.length !== 3 || !result.diagnostics
     || result.diagnostics.algorithm !== 'planar-envelope'
+    || !Number.isFinite(result.diagnostics.minimumPlaneArea)
+    || typeof result.diagnostics.automaticPlaneArea !== 'boolean'
     || result.diagnostics.outputTriangles !== result.indices.length / 3
     || result.diagnostics.outputVertices !== result.positions.length / 3
     || !result.diagnostics.excludedClasses || typeof result.diagnostics.excludedClasses !== 'object'

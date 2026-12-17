@@ -3,7 +3,7 @@
 [Instrukcja na Windows](../../LOCAL_DEVELOPMENT.md) prowadzi od pierwszego
 rzutu do kontroli wyników. Obie zakładki używają zwykłego viewera. Pliki IFC
 otwiera `useIfcLoader.loadFile(file, target)`, również podczas odtwarzania
-projektu. IFC Lite odpowiada za odczyt i geometrię IFC. Dialogi podglądu nie
+projektu. IFC Lite odpowiada za odczyt i geometrię IFC. Podglądy w głównym obszarze pracy nie
 modyfikują źródeł. Nowe operacje nie wymagają czatu ani zmian w MCP.
 
 ## 1. Układ odniesienia i modelowanie
@@ -24,20 +24,25 @@ identyfikatorów oraz odczyt transformacji korzystają z mechanizmów federacji.
 ## 2. Rozpoznawanie i edytor ścian
 
 [Analiza](../../apps/viewer/src/lib/sustainability/analyse-reference.ts) działa
-na obrazie osadzonej strony PDF, również dla plików wektorowych. Podstawowy
-[detektor](../../apps/viewer/src/lib/sustainability/detect-walls.ts) w Web Workerze
-szuka pasm i par krawędzi w dwóch kierunkach arkusza. Przy ocenie rdzenia
-uwzględnia kreskowanie między równoległymi krawędziami. Cienkie wykończenia
-i wymiary wciąż mogą dawać pozorne ściany. Skosy i łuki wymagają ręcznej oceny.
+na zarejestrowanym podkładzie. Dla PDF korzysta z istniejącego mechanizmu
+`checkPdfReferenceVectors`. Raport z dekodera Rust/WASM rozróżnia geometrię
+wektorową i obrazy. [Odczyt wektorów](../../apps/viewer/src/lib/sustainability/vector-walls.ts)
+używa skalibrowanych transformacji ścieżek, grubości kresek oraz par odcinków,
+w tym ukośnych. Na stronie CAD obraz służy wyłącznie do wyświetlania i opcjonalnego OCR.
+Obszerny obraz osadzony obok ścieżek uruchamia również detekcję rastrową. Przy
+pokrywających się odcinkach pierwszeństwo ma geometria wektorowa. Gdy oryginał
+jest niedostępny, użytkownik widzi ostrzeżenie o analizie obrazu zastępczego.
 
-[Opcjonalny D-FINE](../../tools/sustainability/PLAN_AI.md) rozszerza listę
-o kandydatów z wydłużonych prostokątów. Dopasowanie zachowuje pomiary z rysunku
-i odrzuca zbliżone duplikaty. Obie gałęzie mają limit 200 propozycji w edytorze.
+[Detektor skanów](../../apps/viewer/src/lib/sustainability/detect-walls.ts) w Web Workerze
+szuka poziomych i pionowych pasm, par krawędzi i kreskowania między licami.
+[Opcjonalny D-FINE](../../tools/sustainability/PLAN_AI.md) korzysta ze skali
+fizycznej do doboru rozdzielczości. Może zastąpić wykryte wąskie wykończenia
+jedną grubszą ścianą. Limit edycji wynosi 200 propozycji.
 Tekst ma osobną ścieżkę odczytu z PDF oraz lokalnego OCR. Użycie opisu jako
 grubości wymaga jawnego wyboru użytkownika. Sam opis nie skaluje podkładu.
 
 [Edytor](../../apps/viewer/src/components/viewer/sustainability/WallReview.tsx)
-korzysta z osi w znormalizowanych współrzędnych strony. Odległości mierzy
+wstawia warstwę do SVG widoku Plan. Korzysta z osi w znormalizowanych współrzędnych strony. Odległości mierzy
 w jej rzeczywistych proporcjach. Łączenie odcinków i rozpoznawanie dwóch lic
 to osobne operacje. Przed [zapisem do IFC](../../apps/viewer/src/lib/sustainability/commit-walls.ts)
 następuje ponowna kontrola modelu, poziomu, podkładu, wersji i uprawnień.
@@ -102,12 +107,21 @@ pod ścieżką wskazaną przez `GBXML_XSD`.
 
 [Adapter źródeł](../../apps/viewer/src/lib/cfd) pobiera wybrane modele,
 z uwzględnieniem ich położeń i opcjonalnie filtrów widoczności. [Generator](../../tools/sustainability/cfd.py)
-wypełnia komórki przecinane przez trójkąty, opcjonalnie domyka przerwy,
-wypełnia wnętrza odcięte od powietrza zewnętrznego i odtwarza powierzchnię
-metodą marching cubes. Kontrola krawędzi i orientacji warunkuje eksport STL.
+wyznacza górne i dolne płaszczyzny obwiedni, upraszcza obrysy i odtwarza
+pionowe powierzchnie między nimi. Transport binarny zastępuje tablice JSON.
+Budynki z kondygnacjami nad otwartym przejazdem wymagają weryfikacji, ponieważ
+metoda łączy skrajne wysokości w danym punkcie rzutu. Kontrola krawędzi i orientacji warunkuje eksport STL.
 Raport JSON przechowuje m.in. początek układu, założenia i wynik kontroli.
 Przed siatkowaniem należy ocenić prześwity i sprawdzić samoprzecięcia.
 [Algorytm i limity](../../tools/sustainability/CFD.md) opisują wpływ skali uproszczenia.
+
+Przy wyborze metody porównaliśmy [exterior-shell](https://github.com/Asem-D/exterior-shell),
+który klasyfikuje elementy IFC i składa powierzchnie do wizualizacji GIS, oraz
+[IFC Building Envelope Extractor](https://github.com/tudelft3d/IFC_BuildingEnvExtractor)
+z TU Delft, który oferuje kilka poziomów szczegółowości i wykorzystuje woksele
+między innymi do filtrowania. W viewerze rozdzielamy wybór źródeł, odtworzenie
+powierzchni z płaszczyzn i kontrolę gotowej triangulacji. Obliczenia wykonuje
+lokalny proces. Żaden z tych dwóch projektów nie jest zależnością aplikacji.
 
 ## Uruchamianie i odbiór
 
@@ -121,5 +135,5 @@ Scenariusze w `tests/e2e/sustainability-*.e2e.spec.ts` obejmują rejestrację PD
 korektę ścian, zapis i ponowne otwarcie projektu, podgląd oraz pobieranie plików.
 Włącz `IFC_LITE_AI_E2E=1` i `IFC_LITE_ANALYSIS_E2E=1` przy uruchomionych usługach.
 Testy w przeglądarce wymagające diagnostyki ze źródeł uruchamiaj przez
-`PLAYWRIGHT_PORT=5173` na serwerze deweloperskim. Test z własnym skanem opisano
+`PLAYWRIGHT_PORT=5173` na serwerze deweloperskim. Do testu CFD na innym modelu podaj ścieżkę w `IFC_LITE_CFD_FIXTURE`. Test z własnym skanem opisano
 w [instrukcji D-FINE](../../tools/sustainability/PLAN_AI.md).

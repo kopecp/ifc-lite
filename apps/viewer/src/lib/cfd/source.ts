@@ -43,6 +43,7 @@ export async function collectCfdInput(options: CfdOptions, signal: AbortSignal):
   const checkpoint = () => { signal.throwIfAborted(); if (!current(useViewerStore.getState())) throw new Error(t('cfd.stale')); };
   const source: CfdSource = { version: 1, positions: [], indices: [], origin: [0, 0, 0],
     detailTolerance: options.detailTolerance, gapTolerance: options.gapTolerance,
+    minimumPlaneArea: options.minimumPlaneArea,
     preserveCourtyards: options.preserveCourtyards, parts: [], sources: [] };
   const retyped = retypedClasses(state);
   await withReleasedExportGeometry(async context => {

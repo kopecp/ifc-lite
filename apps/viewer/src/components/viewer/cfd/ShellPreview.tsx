@@ -53,6 +53,8 @@ export function ShellPreview({ input, result, onBack }: { input: CfdInput; resul
             ['cfd.vertices', report.nonManifoldVertices], ['cfd.degenerate', report.degenerateTriangles], ['cfd.orientation', report.orientationErrors]] as const)
             .map(([key, value]) => <div key={key} className="contents"><dt>{t(key)}</dt><dd className="text-right tabular-nums">{fmt(value)}{key === 'cfd.volume' ? ' m³' : ''}</dd></div>)}
         </dl>
+        <p>{t('cfd.minArea')} · {formatLocaleNumber(locale, report.minimumPlaneArea, { maximumFractionDigits: 6 })}
+          {report.automaticPlaneArea && ' · ' + t('cfd.autoArea')}</p>
         {report.excludedTriangles > 0 && <details>
           <summary className="cursor-pointer font-medium">{t('cfd.excluded')} · {fmt(report.excludedTriangles)}</summary>
           <dl className="mt-2 grid grid-cols-[1fr_auto] gap-1">

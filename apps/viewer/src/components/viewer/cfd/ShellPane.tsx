@@ -77,6 +77,20 @@ export default function ShellPane({ onClose }: { onClose(): void }) {
               value={options.gapTolerance} onChange={event => setOptions({ ...options, gapTolerance: Number(event.target.value) })} />
             <span className="block text-muted-foreground">{t('cfd.closingHint')}</span>
           </label>
+          <div className="space-y-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={options.minimumPlaneArea === undefined} onChange={event =>
+                setOptions({ ...options, minimumPlaneArea: event.target.checked ? undefined : 1 })} />
+              {t('cfd.autoArea')}
+            </label>
+            {options.minimumPlaneArea !== undefined && <label className="block space-y-1">
+              <span className="block font-medium">{t('cfd.minArea')}</span>
+              <input type="number" min="0" step="any" className={field} required
+                defaultValue={options.minimumPlaneArea} onChange={event =>
+                  setOptions({ ...options, minimumPlaneArea: Number(event.target.value) })} />
+            </label>}
+            <p className="text-muted-foreground">{t(options.minimumPlaneArea === undefined ? 'cfd.areaAutoHint' : 'cfd.areaManualHint')}</p>
+          </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={options.preserveCourtyards}
             onChange={event => setOptions({ ...options, preserveCourtyards: event.target.checked })} />{t('cfd.courtyards')}</label>
         </fieldset>

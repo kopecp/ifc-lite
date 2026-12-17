@@ -53,6 +53,19 @@ class CfdTests(unittest.TestCase):
         np.testing.assert_array_equal(points.max(axis=0), [2, 2, 2])
         self.assertEqual(set(np.unique(points)), {0, 2})
 
+    def test_manual_area_filter_controls_small_rooftop_volumes(self):
+        source = combine(cube(), cube((.25, .25, 2), (.75, .75, 3)))
+        self.assert_closed(build(source), 8.25)
+        coarse = build(dict(source, minimumPlaneArea=1))
+        self.assert_closed(coarse, 8)
+        self.assertFalse(coarse["diagnostics"]["automaticPlaneArea"])
+        self.assertGreater(coarse["diagnostics"]["omittedSmallPlanes"], 0)
+        for area in (0, .1, .25):
+            self.assert_closed(build(dict(source, minimumPlaneArea=area)), 8.25)
+        for area in (-1, True, None, float("inf"), 99):
+            with self.assertRaises(ValueError):
+                build(dict(source, minimumPlaneArea=area))
+
     def test_overlap_removes_internal_faces_and_separate_buildings_stay_separate(self):
         merged = build(combine(cube(), cube((1, 0, 0), (3, 2, 2))))
         self.assert_closed(merged, 12)

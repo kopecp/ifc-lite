@@ -92,11 +92,17 @@ def mesh_diagnostics(vertices, faces):
 
 def build(payload):
     positions, indices, detail, gap, origin, parts, courtyard = validated(payload)
+    automatic = "minimumPlaneArea" not in payload
+    requested_area = payload.get("minimumPlaneArea", 0)
+    if type(requested_area) not in (int, float) or not math.isfinite(requested_area) or requested_area < 0:
+        raise ValueError("Minimum projected area must be a non-negative number of square metres.")
     budget = Budget()
     planes, rejection = source_planes(positions, indices, parts, detail, gap, budget)
-    minimum_area = max(detail * detail, 1.) if len(planes) > 2000 else detail * detail
+    minimum_area = max(detail * detail, 1. if automatic and len(planes) > 2000 else requested_area)
     omitted = [p for p in planes if p[0].area < minimum_area]
     planes = [p for p in planes if p[0].area >= minimum_area]
+    if not planes:
+        raise ValueError("No planes survived. Reduce the minimum projected area or the outline tolerance.")
     if not courtyard:
         from shapely import Polygon, union_all
         planes = [(union_all([Polygon(p.exterior) for p in polygons(region)]), coeff) for region, coeff in planes]
@@ -131,13 +137,13 @@ def build(payload):
     if not watertight:
         warnings.append("Surface validation failed. Export is disabled for this result.")
     if omitted:
-        warnings.insert(0, f"Complex input required a {minimum_area:g} square metre minimum projected plane area. {len(omitted):,} smaller plane regions were omitted. Small parapets, roof details and narrow facade features may disappear. Larger roof planes retain their slopes.")
+        warnings.insert(0, f"The {minimum_area:g} m² projected area filter omitted {len(omitted):,} smaller plane groups. Check parapets, roof details and narrow facade features. Reduce the minimum projected area to retain more detail.")
     summary.update({"units": "m", "axes": "IFC Z-up", "algorithm": "planar-envelope",
         "detailTolerance": detail, "gapTolerance": gap, "inputTriangles": len(indices),
         "sourcePlanes": len(planes), "sectionCount": len(cells), **rejection,
         "reconstructedFaces": len(faces), "elapsedSeconds": round(time.monotonic() - budget.started, 3),
         "repairs": repairs,
-        "minimumPlaneArea": minimum_area, "omittedSmallPlanes": len(omitted),
+        "minimumPlaneArea": minimum_area, "automaticPlaneArea": automatic, "omittedSmallPlanes": len(omitted),
         "omittedSmallPlaneProjectedArea": float(sum(p[0].area for p in omitted)),
         "watertight": watertight, "selfIntersections": "not_checked", "warnings": warnings})
     return {"version": 1, "positions": vertices.ravel().tolist(), "indices": faces.ravel().tolist(),
