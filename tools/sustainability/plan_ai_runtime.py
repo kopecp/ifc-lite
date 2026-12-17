@@ -15,7 +15,7 @@ def select_backend(device, cuda, directml, exported):
     if device == "cpu":
         return "cpu", ""
     if cuda:
-        return "cuda:0", ""
+        return "cuda", ""
     if directml and exported:
         return "directml", ""
     reason = "No usable CUDA runtime or installed DirectML ONNX model was found."
@@ -39,8 +39,10 @@ class DirectMLModel:
         options.intra_op_num_threads = 2
         options.enable_profiling = True
         options.profile_file_prefix = str(Path(profile_dir) / "directml")
+        # Ask DXCore for a high-performance hardware GPU, including on hybrid laptops.
+        preferences = {"device_filter": "gpu", "performance_preference": "high_performance"}
         self.session = ort.InferenceSession(str(directory / "backbone.onnx"), sess_options=options,
-            providers=[("DmlExecutionProvider", {"device_id": 0}), "CPUExecutionProvider"])
+            providers=[("DmlExecutionProvider", preferences), "CPUExecutionProvider"])
         self.session.disable_fallback()
         if "DmlExecutionProvider" not in self.session.get_providers():
             raise RuntimeError("ONNX Runtime did not initialize DirectML on a GPU.")
@@ -81,28 +83,39 @@ def infer_local(image, directory, device, revision, load):
                 raise RuntimeError(provider_error) from error
     directml = ort is not None and "DmlExecutionProvider" in ort.get_available_providers()
     exported = (directory / "backbone.onnx").is_file() and (directory / "backbone.onnx.json").is_file()
-    backend, fallback = select_backend(device, torch.cuda.is_available(), directml, exported)
+    backend, fallback = select_backend(device, device != "cpu" and torch.cuda.is_available(), directml, exported)
     warnings = [f"GPU fallback to CPU. {provider_error or fallback}"] if fallback else []
-    try:
+    candidates = [backend]
+    if backend == "cuda" and directml and exported:
+        candidates.append("directml")
+    if device == "auto" and backend != "cpu":
+        candidates.append("cpu")
+    for candidate in candidates:
+        try:
+            detections, runtime, messages = _execute(image, directory, candidate, revision, load)
+            return detections, runtime, [*warnings, *messages]
+        except Exception as error:
+            if candidate == candidates[-1]:
+                raise
+            warnings.append(f"{candidate} failed. {type(error).__name__}: {str(error)[:250]}")
+            if candidate == candidates[-2] and candidates[-1] == "cpu":
+                warnings.append("GPU fallback to CPU.")
+
+
+def _execute(image, directory, backend, revision, load):
+    import torch
+    warnings = []
+    with redirect_stdout(sys.stderr):
         if backend == "directml":
             inference, torch_model, metadata = load(str(directory), "cpu")
             with tempfile.TemporaryDirectory(prefix="ifclite-dml-") as profile_dir:
                 model = DirectMLModel(directory, revision, profile_dir, torch_model)
-                with redirect_stdout(sys.stderr):
-                    detections = inference.detect(model, image, metadata, "cpu", batch_size=1, drop_truncated=True)
+                detections = inference.detect(model, image, metadata, "cpu", batch_size=1, drop_truncated=True)
                 runtime = {"device": "gpu", "backend": "onnxruntime-directml", "partition": "gpu-backbone-cpu-decoder", **model.execution}
                 warnings.append(f"DirectML GPU backbone used ({runtime['gpuNodes']} GPU nodes). Encoder, decoder and postprocessing run on CPU.")
                 return detections, runtime, warnings
         inference, model, metadata = load(str(directory), backend)
-        with redirect_stdout(sys.stderr):
-            detections = inference.detect(model, image, metadata, backend, batch_size=1, drop_truncated=True)
+        detections = inference.detect(model, image, metadata, backend, batch_size=1, drop_truncated=True)
         runtime = {"device": "cpu" if backend == "cpu" else "gpu", "backend": "pytorch-" + backend}
-        warnings.append("CPU inference used." if backend == "cpu" else f"CUDA GPU used ({torch.cuda.get_device_name(0)}).")
+        warnings.append("CPU inference used." if backend == "cpu" else f"CUDA GPU used ({torch.cuda.get_device_name()}).")
         return detections, runtime, warnings
-    except Exception as error:
-        if device != "auto" or backend == "cpu":
-            raise
-        # A GPU initialization or execution failure is visible to the caller.
-        # CPU mode is explicit here, so fallback cannot recurse.
-        detections, runtime, cpu_warnings = infer_local(image, directory, "cpu", revision, load)
-        return detections, runtime, [f"GPU fallback to CPU. {type(error).__name__}: {str(error)[:250]}", *cpu_warnings]

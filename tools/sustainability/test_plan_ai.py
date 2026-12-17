@@ -32,7 +32,7 @@ def proposals(detections, **options):
 
 class ProposalGeometryTests(unittest.TestCase):
     def test_device_policy_prefers_gpu_and_reports_missing_acceleration(self):
-        self.assertEqual(select_backend("auto", True, True, True), ("cuda:0", ""))
+        self.assertEqual(select_backend("auto", True, True, True), ("cuda", ""))
         self.assertEqual(select_backend("auto", False, True, True), ("directml", ""))
         self.assertEqual(select_backend("cpu", True, True, True), ("cpu", ""))
         backend, reason = select_backend("auto", False, True, False)

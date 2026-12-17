@@ -1,5 +1,6 @@
-param([string]$Uv = 'uv', [switch]$CpuOnly)
+param([string]$Uv = 'uv', [switch]$CpuOnly, [ValidateSet('cu126','cu128','cu130')][string]$Cuda)
 $ErrorActionPreference = 'Stop'
+if ($Cuda -and $CpuOnly) { throw 'Choose either -CpuOnly or -Cuda.' }
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 Set-Location -LiteralPath $repoRoot
 if ($Uv -eq 'uv' -and (Test-Path node_modules/.local-uv/uv.exe)) {
@@ -14,8 +15,9 @@ if (-not (Test-Path -LiteralPath $planPython)) {
     & $Uv venv --python 3.12 .venv-plan-ai
     if ($LASTEXITCODE -ne 0) { throw 'Virtual environment creation failed.' }
 }
-& $Uv pip install --python $planPython torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
-if ($LASTEXITCODE -ne 0) { throw 'CPU PyTorch installation failed.' }
+$torchBuild = if ($Cuda) { $Cuda } else { 'cpu' }
+& $Uv pip install --python $planPython "torch==2.10.0+$torchBuild" "torchvision==0.25.0+$torchBuild" --index-url "https://download.pytorch.org/whl/$torchBuild"
+if ($LASTEXITCODE -ne 0) { throw "PyTorch installation failed for $torchBuild." }
 & $Uv pip install --python $planPython -r tools/sustainability/requirements-plan-ai.txt
 if ($LASTEXITCODE -ne 0) { throw 'Model dependency installation failed.' }
 & $planPython tools/sustainability/setup_plan_ai.py --download
